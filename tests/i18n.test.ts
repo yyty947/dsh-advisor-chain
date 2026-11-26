@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectLanguage, HOST_MESSAGES, resolveLanguage, t, type Lang } from "../src/i18n";
+import { detectLanguage, detectLanguageStrongly, HOST_MESSAGES, resolveLanguage, t, type Lang } from "../src/i18n";
 
 describe("host dictionaries", () => {
   const langs = Object.keys(HOST_MESSAGES) as Lang[];
@@ -33,5 +33,13 @@ describe("language detection", () => {
     expect(resolveLanguage("English question")).toBe("en");
     expect(resolveLanguage("")).toBe("zh");
     expect(resolveLanguage("12345 !!!")).toBe("zh");
+  });
+  it("answers strongly only for clearly one-language samples, so mixed messages keep a session's latch", () => {
+    expect(detectLanguageStrongly("请帮我看一下这个方案的漏洞在哪里")).toBe("zh");
+    expect(detectLanguageStrongly("Please review this plan for gaps")).toBe("en");
+    expect(detectLanguageStrongly("发一个advisor试试")).toBeUndefined(); // mixed, short
+    expect(detectLanguageStrongly("fix the 登录 bug")).toBe("en"); // mostly Latin, and long enough to tell
+    expect(detectLanguageStrongly("这个 parser 模块的 login 逻辑需要再检查")).toBeUndefined(); // genuinely mixed
+    expect(detectLanguageStrongly("继续")).toBeUndefined(); // too short to be sure
   });
 });

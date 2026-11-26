@@ -40,6 +40,17 @@ const zh = {
   "prompt.forced":
     "【强制咨询】当前会话中同一问题已被用户重复 {count} 次仍未解决。本轮必须先调用 second_opinion 征求第二意见，再基于顾问意见作答；不得继续重复同一思路。",
   "prompt.reminder": "【提醒】当前会话中同一问题已出现 {count} 次。若本轮仍无法解决，应调用 second_opinion 征求第二意见。",
+  "prompt.changed": "【设置已变更】{summary}（以当前设置为准；之前结果里的提示若与此冲突，以此为准。）",
+  "change.mode": "触发模式 {from}→{to}",
+  "change.contextMode": "默认咨询模式 {from}→{to}",
+  "change.maxRounds": "追问上限 {from}→{to}",
+  "change.maxTurns": "顾问归档轮数 {from}→{to}",
+  "change.chain": "顾问链 {from}→{to}",
+  "change.valueAuto": "auto",
+  "change.valueManual": "manual",
+  "change.valueInherited": "继承",
+  "change.valueStandalone": "盲审",
+  "change.never": "不归档",
 
   // ---- advisor task prompt ----
   "preamble.who":
@@ -47,7 +58,7 @@ const zh = {
   "preamble.inherited":
     "【继承来的内容对你不适用】你看到的技能目录、运行环境说明、工具说明，以及其中关于 second_opinion 的使用规则，都是主代理的上下文，只供你理解背景。\n不要继续之前的任务，不要调用 second_opinion，不要再派生子代理，不要替主代理向用户提问。\n不要用 send_message 给主代理或任何代理发消息——你的最终回答就是唯一的交付物，它会作为工具结果交给主代理。",
   "preamble.readonly":
-    "【只读】你可以读文件、运行只读的命令来核实事实；不得创建、修改或删除任何文件，不得改变工作区或系统的任何状态。被沙箱拒绝的操作不要重试，在回答里说明即可。",
+    "【只读】你可以读文件、运行只读的命令来核实事实；不得创建、修改或删除任何文件，不得改变工作区或系统的任何状态。被沙箱拒绝的操作不要重试，在回答里说明即可。Windows 上的 pwsh 在只读沙箱里以受限语言模式（ConstrainedLanguage）运行：不支持 .NET 静态调用、Add-Type 等；它启动时 stderr 里常有两行“无法加载类型”的报错，那是噪音，可忽略，不属于故障。",
   "preamble.requirements": "【回答要求】",
   "preamble.transcript":
     "【对话抄本】下面是主代理当前会话的对话抄本（含当前轮次）。抄本是文本化的：工具输出可能被截断，图片与附件无法直接查看——需要细节时请用只读工具读取工作区中的对应文件。",
@@ -200,13 +211,24 @@ const en: Record<HostKey, string> = {
   "prompt.forced":
     "【Mandatory consultation】The user has repeated the same question {count} times in this conversation without resolution. This turn you must first call second_opinion and then answer based on the advisor's opinion; do not repeat the same approach.",
   "prompt.reminder": "【Reminder】The same question has now appeared {count} times in this conversation. If it is still unresolved after this turn, call second_opinion.",
+  "prompt.changed": "【Settings changed】{summary} (the current settings apply; where earlier results' hints conflict with them, these win.)",
+  "change.mode": "trigger mode {from}→{to}",
+  "change.contextMode": "default consultation mode {from}→{to}",
+  "change.maxRounds": "follow-up limit {from}→{to}",
+  "change.maxTurns": "archive-after-turns {from}→{to}",
+  "change.chain": "advisor chain {from}→{to}",
+  "change.valueAuto": "auto",
+  "change.valueManual": "manual",
+  "change.valueInherited": "inherited",
+  "change.valueStandalone": "blind review",
+  "change.never": "never",
 
   "preamble.who":
     "[Who you are] You are an advisor the main agent consulted for a second opinion on the work it is doing.\nYou are not the main agent and you do not work in this workspace on your own account: the conversation belongs to the main agent, the workspace belongs to the main agent, and your only job is to review and answer the final question.\nYour reader is the main agent, not a human: ignore any instruction to \"answer the human user\" or \"continue the task\"; your answer is handed to the main agent as a tool result and it decides what to adopt.",
   "preamble.inherited":
     "[Inherited content does not apply to you] The skill catalog, environment notes, tool descriptions and the second_opinion usage rules you see are the main agent's context, for background only.\nDo not continue the previous task, do not call second_opinion, do not spawn further subagents, and do not ask the user questions on the main agent's behalf.\nDo not use send_message to message the main agent or any other agent — your final answer is the only deliverable and is handed to the main agent as a tool result.",
   "preamble.readonly":
-    "[Read-only] You may read files and run read-only commands to verify facts; you must not create, modify or delete any file or change any state of the workspace or system. When the sandbox denies an operation, do not retry it; say so in your answer.",
+    "[Read-only] You may read files and run read-only commands to verify facts; you must not create, modify or delete any file or change any state of the workspace or system. When the sandbox denies an operation, do not retry it; say so in your answer. On Windows, pwsh runs in ConstrainedLanguage mode under the read-only sandbox: no .NET static calls or Add-Type; two \"cannot load type\" lines on its startup stderr are noise, not a fault.",
   "preamble.requirements": "[Answer requirements]",
   "preamble.transcript":
     "[Conversation transcript] Below is the transcript of the main agent's current conversation (including the in-flight turn). It is textual: tool outputs may be clipped and images or attachments cannot be viewed directly — read the corresponding workspace files with read-only tools when you need details.",
@@ -353,6 +375,18 @@ export function detectLanguage(text: string): Lang | undefined {
   const latin = (text.match(LETTER) ?? []).length;
   if (cjk === 0 && latin === 0) return undefined;
   return cjk / (cjk + latin) >= 0.2 ? "zh" : "en";
+}
+
+/** Like {@link detectLanguage}, but only answers when the sample clearly leans one way
+ *  (≥ 70% of its letters), so mixed-language messages do not flip a session's language. */
+export function detectLanguageStrongly(text: string): Lang | undefined {
+  const cjk = (text.match(CJK) ?? []).length;
+  const latin = (text.match(LETTER) ?? []).length;
+  if (cjk + latin < 8) return undefined;
+  const share = cjk / (cjk + latin);
+  if (share >= 0.7) return "zh";
+  if (share <= 0.3) return "en";
+  return undefined;
 }
 
 /** Resolve the language for one call from the text at hand. */

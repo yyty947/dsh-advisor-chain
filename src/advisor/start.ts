@@ -155,6 +155,7 @@ export async function startAdvisor(host: HostServices, registry: AdvisorRegistry
     label: advisorLabel(input.entryLabel),
     provider: input.entry.provider,
     model: input.entry.model,
+    parentTurn: registry.events?.turnsOf(parentId),
   });
   const observation = registry.observation(childId);
   if (record.sandbox === "failed" || !observation) {

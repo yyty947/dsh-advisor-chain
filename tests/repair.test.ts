@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { LEGACY_ADVISOR_EVENT_TYPES } from "../src/legacy/shim";
 
 const script = readFileSync(resolve("scripts/repair-legacy-sessions.mjs"), "utf8");
-/** The script is a standalone executable (it must run with DSH closed, without the plugin loaded); import its pure rewriter. */
-// @ts-expect-error — the script is plain ESM without type declarations
-const { rewriteLog } = await import("../scripts/repair-legacy-sessions.mjs");
+/** The script is a standalone executable (it must run with DSH closed, without the plugin loaded). It is loaded
+ *  through a data: URL so the test runs exactly the shipped bytes under Node's own parser, not a transform. */
+const { rewriteLog } = await import(`data:text/javascript;base64,${Buffer.from(script).toString("base64")}`);
 
 describe("repair-legacy-sessions script", () => {
   it("targets exactly the event types the read shim registers", () => {

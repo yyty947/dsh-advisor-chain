@@ -89,7 +89,7 @@ const zh = {
   "tool.noChain": "顾问链尚未配置任何模型。请先到 设置 → 顾问设置 添加顾问模型。",
   "tool.noSession": "当前执行环境没有会话上下文，无法咨询顾问。",
   "tool.isAdvisor": "你已经是顾问子代理：顾问不能再咨询 second_opinion，直接给出你的意见即可。",
-  "tool.dualNoFollowUp": "双意见咨询不支持追问；请基于单一模型开新咨询。",
+  "tool.dualNoFollowUp": "dual_opinions 只用于新咨询，不能与 consult_id 追问同时使用；追问双意见中的某一位请只带它的 consult_id + follow_up。",
   "tool.followUpNeedsText": "追问需要提供 follow_up 参数（要继续追问的内容）。",
   "tool.missingQuestion": "缺少 question 参数：请提供要征求第二意见的具体问题（或提供 consult_id + follow_up 进行追问）。",
   "tool.followUpFailed": "顾问本轮未返回可用回答：{reason}。可换个问法追问或开新咨询。",
@@ -127,7 +127,8 @@ const zh = {
   "tool.attemptFailed": "{label}（{reason}）",
   "tool.hintFollowUp":
     "\n\n（consult_id: {id} —— 如需继续追问该顾问，携带此 consult_id 与 follow_up 参数再次调用。追问结果以本次工具返回为准；宿主随后可能在对话里投递一条内容相同的子代理完成通知，忽略即可。）",
-  "tool.hintDual": "\n\n（双意见咨询不支持追问；如需追问请基于单一模型开新咨询。）",
+  "tool.hintDual": "\n\n（双意见咨询的两位顾问可分别追问：{ids}。追问结果以工具返回为准；宿主随后可能在对话里投递内容相同的子代理完成通知，忽略即可。）",
+  "tool.hintDualId": "{n} consult_id: {id}",
   "tool.notes": "（注：{notes}）",
 
   // ---- refusals before / around starting an advisor ----
@@ -146,6 +147,8 @@ const zh = {
   "followup.busy": "顾问仍在回答，请等它完成后再追问。",
   "followup.dualNoFollowUp": "双意见咨询不支持追问；请基于单一模型开新咨询。",
   "followup.roundCap": "该咨询线程已达 {max} 轮追问上限，请开新咨询。",
+  "followup.archivedRounds": "该咨询已归档：已达 {max} 轮追问上限，请开新咨询。",
+  "followup.archivedTurns": "该咨询已归档：主对话自咨询以来已推进 {elapsed} 轮（上限 {max} 轮），请开新咨询。",
   "followup.otherTree": "该咨询属于另一个会话（会话被 fork 后旧线程不在当前子代理树中），无法追问。请开新咨询。",
   "followup.sendFailed": "追问发送失败：{message}",
 
@@ -242,7 +245,7 @@ const en: Record<HostKey, string> = {
   "tool.noChain": "No advisor model is configured yet. Add one under Settings → Advisor.",
   "tool.noSession": "This execution context has no conversation to advise on.",
   "tool.isAdvisor": "You are already an advisor subagent: advisors cannot call second_opinion again; just give your opinion.",
-  "tool.dualNoFollowUp": "Dual-opinion consultations cannot be followed up; start a new single-model consultation instead.",
+  "tool.dualNoFollowUp": "dual_opinions is for new consultations only and cannot be combined with a consult_id follow-up; to follow up with one of the two advisors, pass only its consult_id + follow_up.",
   "tool.followUpNeedsText": "A follow-up needs the follow_up parameter (what to ask next).",
   "tool.missingQuestion": "Missing the question parameter: state the specific question for the second opinion (or provide consult_id + follow_up to follow up).",
   "tool.followUpFailed": "The advisor returned no usable answer this round: {reason}. Rephrase the follow-up or start a new consultation.",
@@ -280,7 +283,8 @@ const en: Record<HostKey, string> = {
   "tool.attemptFailed": "{label} ({reason})",
   "tool.hintFollowUp":
     "\n\n(consult_id: {id} — to continue with this advisor, call again with this consult_id and the follow_up parameter. The tool result is authoritative for follow-ups; the host may also deliver a subagent completion notice with the same content into the conversation — ignore it.)",
-  "tool.hintDual": "\n\n(Dual-opinion consultations cannot be followed up; start a new single-model consultation to follow up.)",
+  "tool.hintDual": "\n\n(Each of the two advisors can be followed up separately: {ids}. The tool result is authoritative for follow-ups; the host may also deliver a subagent completion notice with the same content into the conversation — ignore it.)",
+  "tool.hintDualId": "opinion {n} consult_id: {id}",
   "tool.notes": "(Note: {notes})",
 
   "start.settingInvalid": "DSH's subagent model selection setting is invalid ({detail}). Fix it under Settings → Plugins → Subagents and retry.",
@@ -298,6 +302,8 @@ const en: Record<HostKey, string> = {
   "followup.busy": "The advisor is still answering; wait for it to finish before following up.",
   "followup.dualNoFollowUp": "Dual-opinion consultations cannot be followed up; start a new single-model consultation instead.",
   "followup.roundCap": "This consultation thread has reached its limit of {max} follow-up rounds. Start a new consultation.",
+  "followup.archivedRounds": "This consultation is archived: it reached the limit of {max} follow-up rounds. Start a new consultation.",
+  "followup.archivedTurns": "This consultation is archived: the main conversation has advanced {elapsed} turns since it (limit {max}). Start a new consultation.",
   "followup.otherTree": "This consultation belongs to another conversation (after a fork the old thread is not in the current subagent tree) and cannot be followed up. Start a new consultation.",
   "followup.sendFailed": "Sending the follow-up failed: {message}",
 

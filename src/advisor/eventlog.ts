@@ -31,6 +31,8 @@ interface Tracked {
 
 export class SessionEventLog {
   private readonly sessions = new Map<string, Tracked>();
+  /** `turn/start` events seen per session since this plugin loaded (only deltas are meaningful). */
+  private readonly turns = new Map<string, number>();
 
   constructor(
     private readonly maxSessions = 48,
@@ -41,6 +43,7 @@ export class SessionEventLog {
   /** Record one appended event; unknown shapes and missing ids are ignored. */
   handleEvent(sessionId: string | undefined, event: LogEvent | undefined): void {
     if (!sessionId || !event || typeof event !== "object") return;
+    if (event.type === "turn/start") this.turns.set(sessionId, (this.turns.get(sessionId) ?? 0) + 1);
     let tracked = this.sessions.get(sessionId);
     if (tracked) this.sessions.delete(sessionId);
     else tracked = { head: [], tail: [], total: 0 };
@@ -107,8 +110,14 @@ export class SessionEventLog {
     return (this.eventsOf(sessionId) ?? []).filter((event) => (typeof event.seq === "number" ? event.seq : 0) >= fromSeq);
   }
 
+  /** Turns the session has started since this plugin loaded; 0 when none were seen. */
+  turnsOf(sessionId: string): number {
+    return this.turns.get(sessionId) ?? 0;
+  }
+
   /** Drop every tracked session (tests, teardown). */
   clear(): void {
     this.sessions.clear();
+    this.turns.clear();
   }
 }

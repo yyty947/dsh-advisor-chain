@@ -7,6 +7,7 @@ import { contentText, emptyUsage, type ChildObservation } from "./observe";
 import { buildFollowUpMessage } from "./preamble";
 import { classifySubagentError, settleOutcome, waitWithTimeout, type AbortReason, type AdvisorOutcome, type TimeoutPolicy } from "./result";
 import type { Refusal } from "./start";
+import { assertRouteAllowed } from "./start";
 import type { HostServices } from "./types";
 import { t, type Lang } from "../i18n";
 
@@ -75,6 +76,8 @@ export interface FollowupInput {
   consultId: string;
   followUp: string;
   maxRounds: number;
+  /** Archive a thread once the main conversation has advanced this many turns since it; 0 disables. */
+  maxTurns: number;
   lang?: Lang;
 }
 
@@ -104,6 +107,17 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
       model: facts.model ?? "",
     });
   }
+  // Lifecycle: an archived thread stays closed, whichever limit archived it.
+  if (record.archived) return { ok: false, kind: "other", message: record.archived };
+  // The thread keeps the model it was created with; that model must still be
+  // allowed for subagents, or the host would refuse the resume with a
+  // misleading error. (Settings may have changed since the consultation.)
+  const provider = facts.provider || record.provider;
+  const model = facts.model || record.model;
+  if (provider && model) {
+    const route = assertRouteAllowed(host, input.parent, { provider, model }, lang);
+    if (!route.ok) return route;
+  }
   const observation = registry.observation(childId);
   const liveAgent = live ? host.agents.get(childId as SessionId) : undefined;
   // A running child would fold the follow-up into its current turn as steering;
@@ -112,9 +126,23 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
   if (liveAgent && (liveAgent.status !== "idle" || (observation && observation.turnEnds === 0 && !observation.ended))) {
     return { ok: false, kind: "other", message: t(lang, "followup.busy") };
   }
-  if (record.dual) return { ok: false, kind: "other", message: t(lang, "followup.dualNoFollowUp") };
   const round = facts.followUps + 1;
-  if (round > input.maxRounds) return { ok: false, kind: "other", message: t(lang, "followup.roundCap", { max: input.maxRounds }) };
+  if (round > input.maxRounds) {
+    const message = t(lang, "followup.archivedRounds", { max: input.maxRounds });
+    registry.archive(childId, message);
+    return { ok: false, kind: "other", message };
+  }
+  // Turn-based archiving: once the main conversation has moved on, the thread's
+  // context is stale. Only threads created in this host run know their
+  // starting turn; older ones are governed by the rounds limit alone.
+  if (input.maxTurns > 0 && record.parentTurn !== undefined) {
+    const elapsed = (registry.events?.turnsOf(String(input.parent.id)) ?? record.parentTurn) - record.parentTurn;
+    if (elapsed > input.maxTurns) {
+      const message = t(lang, "followup.archivedTurns", { elapsed, max: input.maxTurns });
+      registry.archive(childId, message);
+      return { ok: false, kind: "other", message };
+    }
+  }
   const gate =
     live && observation
       ? { minEpoch: record.epoch, minTurnEnds: observation.turnEnds + 1 }

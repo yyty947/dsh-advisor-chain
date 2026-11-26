@@ -45,7 +45,7 @@ describe("normalizeConfig", () => {
       advisorComposition: "lean",
       presetRole: false,
       chain: [],
-      followup: { maxRounds: 8 },
+      followup: { maxRounds: 8, maxTurns: 10 },
       legacyNoticeDismissed: false,
       trigger: { repeatThreshold: 3 },
       limits: { defaultTimeoutMs: 300000, transcriptMaxChars: 120000, perEntryMaxChars: 4000 },

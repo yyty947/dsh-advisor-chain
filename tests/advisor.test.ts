@@ -4,6 +4,7 @@ import type { SubagentActivation } from "@deepseek-ai/dsh-subagent";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { ADVISOR_LABEL_PREFIX, AdvisorRegistry } from "../src/advisor/identify";
 import { ADVISOR_PRESET_ID } from "../src/advisor/preset";
+import { SessionEventLog } from "../src/advisor/eventlog";
 import { attachObservation, emptyUsage, type ChildObservation } from "../src/advisor/observe";
 import { beginFollowUp, threadFactsFromEvents } from "../src/advisor/followup";
 import { buildAdvisorPrompt } from "../src/advisor/preamble";
@@ -462,19 +463,19 @@ describe("follow-up validation", () => {
   it("rejects an unknown or foreign consult_id and enforces the round cap", async () => {
     const host = fakeHost();
     const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
-    const unknown = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "nope", followUp: "why?", maxRounds: 8 });
+    const unknown = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "nope", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(unknown.ok).toBe(false);
 
     const foreign = fakeAgent("legacy", { session: { snapshotEvents: () => descriptorEvents("legacy-label", 1) } });
     host.agents.get = vi.fn(() => foreign);
-    const r2 = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "legacy", followUp: "why?", maxRounds: 8 });
+    const r2 = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "legacy", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.message).toContain("不是本插件");
 
     const child = fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 9) } });
     host.agents.get = vi.fn(() => child);
     registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
-    const capped = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8 });
+    const capped = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(capped.ok).toBe(false);
     if (!capped.ok) expect(capped.message).toContain("上限");
     expect(host.subagents.sendMessage).not.toHaveBeenCalled();
@@ -485,30 +486,77 @@ describe("follow-up validation", () => {
     const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
     const child = fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 2) } });
     host.agents.get = vi.fn(() => child);
-    const r = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: " why? ", maxRounds: 8 });
+    const r = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: " why? ", maxRounds: 8, maxTurns: 10 });
     expect(r).toMatchObject({ ok: true, round: 2 });
     expect(host.subagents.sendMessage).toHaveBeenCalledTimes(1);
 
     host.subagents.sendMessage = vi.fn(async () => { throw new SubagentError("outside tree", "UNAUTHORIZED"); });
-    const r2 = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8 });
+    const r2 = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.message).toContain("另一个会话");
   });
 
-  it("refuses a follow-up on a dual-opinion child and on a still-running advisor", async () => {
+  it("lets a dual-opinion child be followed up like any other thread, and refuses while an advisor is still running", async () => {
     const host = fakeHost();
     const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
     registry.record({ childId: "dual-1", parentSessionId: "parent-1", consultId: "dual-1", label: `${ADVISOR_LABEL_PREFIX}dual`, provider: "p", model: "m", dual: true });
     host.agents.get = vi.fn(() => fakeAgent("dual-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}dual`, 1) } }));
-    const dual = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "dual-1", followUp: "why?", maxRounds: 8 });
-    expect(dual.ok).toBe(false);
-    if (!dual.ok) expect(dual.message).toContain("双意见");
+    const dual = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "dual-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
+    expect(dual).toMatchObject({ ok: true, round: 1 });
 
     registry.record({ childId: "busy-1", parentSessionId: "parent-1", consultId: "busy-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
     host.agents.get = vi.fn(() => fakeAgent("busy-1", { status: "running", session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1) } }));
-    const busy = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "busy-1", followUp: "why?", maxRounds: 8 });
+    const busy = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "busy-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(busy.ok).toBe(false);
     if (!busy.ok) expect(busy.message).toContain("仍在回答");
+  });
+
+  it("archives a thread by follow-up rounds and keeps it closed afterwards", async () => {
+    const host = fakeHost();
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 9) } }));
+    registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+    const input = { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 };
+    const capped = await beginFollowUp(host, registry, input);
+    expect(capped.ok).toBe(false);
+    if (!capped.ok) expect(capped.message).toContain("归档");
+    expect(registry.archivedReason("child-1")).toContain("归档");
+    // A later attempt is refused by the archived state before anything else.
+    const again = await beginFollowUp(host, registry, input);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.message).toBe(capped.ok ? "" : capped.message);
+    expect(host.subagents.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("archives a thread once the main conversation has moved on by the configured number of turns", async () => {
+    const host = fakeHost();
+    const events = new SessionEventLog();
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined, events });
+    const parentAgent = parent();
+    host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1) } }));
+    // Consulted at parent turn 3; the conversation then advanced 11 turns.
+    for (let i = 0; i < 3; i++) events.handleEvent("parent-1", { type: "turn/start" } as never);
+    registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m", parentTurn: events.turnsOf("parent-1") });
+    for (let i = 0; i < 11; i++) events.handleEvent("parent-1", { type: "turn/start" } as never);
+    const input = { parent: parentAgent, signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 };
+    const archived = await beginFollowUp(host, registry, input);
+    expect(archived.ok).toBe(false);
+    if (!archived.ok) expect(archived.message).toMatch(/归档.*11 轮/);
+    // Threads created before this host run (no starting turn) are governed by the rounds limit only.
+    registry.record({ childId: "cold-1", parentSessionId: "parent-1", consultId: "cold-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+    host.agents.get = vi.fn(() => fakeAgent("cold-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1) } }));
+    const cold = await beginFollowUp(host, registry, { ...input, consultId: "cold-1" });
+    expect(cold).toMatchObject({ ok: true });
+  });
+
+  it("re-checks the subagent model allowlist on follow-up", async () => {
+    const host = fakeHost({ subagentModelSelection: { allowedRoutes: () => [] } });
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1) } }));
+    registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+    const r = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
+    expect(r).toMatchObject({ ok: false, kind: "authorization" });
+    if (!r.ok) expect(r.message).toContain("授权");
     expect(host.subagents.sendMessage).not.toHaveBeenCalled();
   });
 });

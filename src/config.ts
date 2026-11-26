@@ -27,6 +27,8 @@ export const ChainEntryConfig = Schema.object({
 export const FollowupConfig = Schema.object({
   /** Hard cap on follow-up rounds per consultation thread. */
   maxRounds: Schema.natural().min(1).max(20).default(8).description("每个咨询线程最多可追问多少轮。"),
+  /** A thread is archived once the main conversation has started this many turns since the consultation; 0 never archives by turns. */
+  maxTurns: Schema.natural().min(0).max(200).default(10).description("主对话自咨询以来推进多少轮后，该顾问线程归档、不再可追问；0 表示不按轮数归档。"),
 });
 
 export const TriggerConfig = Schema.object({
@@ -78,7 +80,7 @@ export type AdvisorConfig = {
   /** This instance sits inside the advisor preset and only applies the tool allow-list. */
   presetRole: boolean;
   chain: ChainEntry[];
-  followup: { maxRounds: number };
+  followup: { maxRounds: number; maxTurns: number };
   legacyNoticeDismissed: boolean;
   trigger: { repeatThreshold: number };
   limits: { defaultTimeoutMs: number; transcriptMaxChars: number; perEntryMaxChars: number };
@@ -130,7 +132,7 @@ export function normalizeConfig(raw: unknown): AdvisorConfig {
             ...(typeof e.timeoutMs === "number" ? { timeoutMs: e.timeoutMs } : {}),
           }))
       : [],
-    followup: { maxRounds: clampInt(cfg.followup?.maxRounds, 8, 1, 20) },
+    followup: { maxRounds: clampInt(cfg.followup?.maxRounds, 8, 1, 20), maxTurns: clampInt(cfg.followup?.maxTurns, 10, 0, 200) },
     legacyNoticeDismissed: cfg.legacyNoticeDismissed === true,
     trigger: { repeatThreshold: clampInt(cfg.trigger?.repeatThreshold, 3, 2, 10) },
     limits: {

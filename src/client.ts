@@ -1250,11 +1250,20 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           openInSidebar = (address) => scoped.sidebarRight.openResource(address);
         }) as unknown as (scoped: unknown) => unknown);
       }
-      // Legacy cards: replay only.
+      // Legacy cards: replay only. Diagnostics: collect every second_opinion
+      // call/result the page sees (no rendering). Both are conveniences — a
+      // registry contract mismatch must degrade to "no cards / no diagnostics",
+      // never take the whole plugin (tool, settings) down with it.
       if (ctx.uiConversation?.events?.register) {
-        ctx.uiConversation.events.register(legacyAdvisorCardDefinition);
-        // Diagnostics: collect every second_opinion call/result the page sees (no rendering).
-        ctx.uiConversation.events.register(diagnosticsEventDefinition as unknown as Record<string, unknown>);
+        const registerSafely = (definition: unknown, what: string) => {
+          try {
+            ctx.uiConversation!.events!.register(definition as never);
+          } catch (error) {
+            console.warn(`[dsh-advisor-chain] ${what} unavailable:`, error instanceof Error ? error.message : error);
+          }
+        };
+        registerSafely(legacyAdvisorCardDefinition, "legacy card replay");
+        registerSafely(diagnosticsEventDefinition, "diagnostics");
       }
       // The tool's own row in the chat (keyed by wire tool name).
       ctx.slots.inject("tool.call.toolview", () =>

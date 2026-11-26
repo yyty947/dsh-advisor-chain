@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSectionText } from "../src/prompt";
+import { buildSectionText, describeConfigChange, modelRelevantSignature } from "../src/prompt";
 import { normalizeConfig } from "../src/config";
 
 const base = {
@@ -87,5 +87,32 @@ describe("normalizeConfig", () => {
   it("drops the persisted model catalog written by earlier releases", () => {
     const cfg = normalizeConfig({ modelCatalog: { "z-ai": ["glm-5.3-flash"] } });
     expect("modelCatalog" in cfg).toBe(false);
+  });
+});
+
+describe("setting changes the model must see", () => {
+  it("describes only model-relevant changes, newest values last", () => {
+    const before = normalizeConfig({ chain: [{ provider: "a", model: "1" }], followup: { maxRounds: 8, maxTurns: 10 } });
+    const after = normalizeConfig({ mode: "manual", contextMode: "standalone", chain: [{ provider: "a", model: "1" }, { provider: "b", model: "2" }], followup: { maxRounds: 4, maxTurns: 0 }, limits: { transcriptMaxChars: 1 } });
+    const note = describeConfigChange(before, after, "zh")!;
+    expect(note).toContain("触发模式 auto→manual");
+    expect(note).toContain("默认咨询模式 继承→盲审");
+    expect(note).toContain("追问上限 8→4");
+    expect(note).toContain("顾问归档轮数 10→不归档");
+    expect(note).toContain("顾问链 a/1→a/1 → b/2");
+    // Budgets and timeouts are invisible to the model and never announced.
+    expect(note).not.toContain("抄本");
+    expect(modelRelevantSignature(before)).not.toBe(modelRelevantSignature(after));
+    expect(describeConfigChange(after, { ...after, advisorPrompt: "x", limits: { ...after.limits, defaultTimeoutMs: 5 } }, "zh")).toBeUndefined();
+  });
+
+  it("the section carries the latest change notes after the rules", () => {
+    const text = buildSectionText(base, undefined, 3, "zh", ["追问上限 8→4"]);
+    expect(text).toContain("【设置已变更】追问上限 8→4");
+    expect(text.indexOf("【设置已变更】")).toBeGreaterThan(text.indexOf("5. 追问的结果"));
+    // Only the newest three notes are kept.
+    const many = buildSectionText(base, undefined, 3, "zh", ["a", "b", "c", "d"]);
+    expect(many).not.toContain("【设置已变更】a（");
+    expect(many.match(/【设置已变更】/g)?.length).toBe(3);
   });
 });

@@ -1,10 +1,10 @@
 import { ADVISOR_PRESET_ID, applyAdvisorToolMask, registerAdvisorPreset, type PresetRegistryLike, type RestrictableTools } from "./advisor/preset";
 import { SessionEventLog } from "./advisor/eventlog";
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy";
-import { Config, normalizeConfig } from "./config";
-import { resolveLanguage } from "./i18n";
+import { Config, normalizeConfig, type AdvisorConfig } from "./config";
+import { detectLanguageStrongly, resolveLanguage, type Lang } from "./i18n";
 import { RepeatPressureTracker } from "./pressure";
-import { buildSectionText } from "./prompt";
+import { buildSectionText, describeConfigChange, modelRelevantSignature } from "./prompt";
 import { createSecondOpinionTool } from "./tool";
 import { AdvisorRegistry } from "./advisor/identify";
 import type { HostServices, Logger } from "./advisor/types";
@@ -107,6 +107,12 @@ export function apply(ctx: HostContext, _config: unknown) {
     // Observability for the hard trigger: log once per streak when it reaches
     // the threshold, so the behavior can be verified without inspecting prompts.
     const loggedStreaks = new Map<string, number>();
+    // Per session: the language the section has settled on (a mixed-language
+    // message must not flip it), the last model-relevant settings, and the
+    // change notes the model has been shown.
+    const languageLatch = new Map<string, Lang>();
+    const lastConfig = new Map<string, AdvisorConfig>();
+    const changeNotes = new Map<string, string[]>();
     ctx.effect(
       () =>
         systemPrompt.section({
@@ -114,22 +120,46 @@ export function apply(ctx: HostContext, _config: unknown) {
           order: 151,
           // `session` is the documented field of AssembleContext; the optional
           // `agent` augmentation is not relied upon. The section's language
-          // follows the plugin setting, inferring from the user's latest message.
+          // follows the user's latest message: inferred once, then latched per
+          // session and switched only by a clearly one-language message.
           text: (assembly) => {
             const cfg = liveConfig();
             // An advisor child must not see the usage boundary of the tool it is forbidden to call.
             if (presets?.presetForSession?.(assembly?.session as never) === ADVISOR_PRESET_ID) return "";
-            const pressure = pressureTracker.get(assembly?.session?.id);
             const sessionId = assembly?.session?.id;
+            const pressure = pressureTracker.get(sessionId);
             if (sessionId && pressure && pressure.count >= cfg.trigger.repeatThreshold && loggedStreaks.get(sessionId) !== pressure.count) {
               loggedStreaks.set(sessionId, pressure.count);
               log(`hard trigger engaged: session ${sessionId} has repeated the same question ${pressure.count} times`);
             }
-            return buildSectionText(cfg, pressure, cfg.trigger.repeatThreshold, resolveLanguage(pressure?.text ?? ""));
+            // Setting changes the model acts on are announced here on the next
+            // step, so its memory of earlier results cannot contradict them.
+            let changes: string[] = [];
+            if (sessionId) {
+              const previous = lastConfig.get(sessionId);
+              if (previous && modelRelevantSignature(previous) !== modelRelevantSignature(cfg)) {
+                const note = describeConfigChange(previous, cfg, latchedLang(sessionId, pressure?.text ?? ""));
+                if (note) {
+                  changes = [...(changeNotes.get(sessionId) ?? []), note].slice(-3);
+                  changeNotes.set(sessionId, changes);
+                  log(`settings changed mid-session (${sessionId}): ${note}`);
+                }
+              }
+              lastConfig.set(sessionId, cfg);
+              changes = changeNotes.get(sessionId) ?? [];
+            }
+            const lang = latchedLang(sessionId, pressure?.text ?? "");
+            return buildSectionText(cfg, pressure, cfg.trigger.repeatThreshold, lang, changes);
           },
         }),
       "dsh-advisor-chain: system prompt section",
     );
+    /** Resolve and latch the section language: a clear message sets it, an ambiguous one keeps it. */
+    function latchedLang(sessionId: string | undefined, sample: string): Lang {
+      const strong = detectLanguageStrongly(sample);
+      if (sessionId && strong) languageLatch.set(sessionId, strong);
+      return (sessionId && languageLatch.get(sessionId)) || strong || resolveLanguage(sample);
+    }
   }
 
   // We ship our own settings tab, so opt out of the auto-generated generic

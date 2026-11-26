@@ -24,6 +24,8 @@ export interface AdvisorDeps {
   registry: AdvisorRegistry;
   getConfig: () => AdvisorConfig;
   log?: Logger;
+  /** Host-side log lines logged since the previous consultation (see src/hostlog.ts); attached to results for the diagnostics report. */
+  hostDiag?: () => string[];
 }
 
 interface ToolArgs {
@@ -83,6 +85,8 @@ export interface ToolValue {
   transcript?: TranscriptStats;
   /** Follow-up rounds the user's settings allow for a thread; the receipt shows round/max. */
   followUpMax?: number;
+  /** Host-side plugin log lines since the previous consultation (card/diagnostics only; the model never sees them). */
+  diag?: string[];
 }
 
 /** Transcript composition facts for the result receipt. */
@@ -147,7 +151,7 @@ function textOfAdvice(value: ToolValue): string {
 
 export function createSecondOpinionTool(deps: AdvisorDeps) {
   const log = deps.log ?? noopLogger;
-  return defineTool({
+  const tool = defineTool({
     name: TOOL_NAME,
     description:
       "Ask a configured advisor model chain for a second opinion. The advisor is a read-only subagent: it can read files and run read-only commands to verify, " +
@@ -225,6 +229,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           },
           notes: { type: "array", items: { type: "string" } },
           parentSessionId: { type: "string" },
+          diag: { type: "array", items: { type: "string" } },
           opinions: {
             type: "array",
             items: {
@@ -269,6 +274,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           usage: v.usage,
           parent: v.parentSessionId,
           followUpMax: v.followUpMax,
+          diag: v.diag,
           transcript: v.transcript as unknown as JsonMeta,
           // Two full opinions can be long; the card needs them whole, so only an extreme size is cut.
           opinions: v.opinions?.map((o) => ({ label: o.label, ok: o.ok, content: clipForMeta(o.content, 60000) ?? "", consultId: o.consultId })),
@@ -507,6 +513,15 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
       }
     },
   });
+  // Host-side log lines since the previous consultation ride along on every
+  // result (card/diagnostics only; the model never sees them).
+  const inner = tool.execute;
+  tool.execute = async (args: ToolArgs, exec: ToolRunContext) => {
+    const value = await inner(args, exec);
+    const lines = deps.hostDiag?.() ?? [];
+    return lines.length ? { ...(value as ToolValue), diag: lines } : value;
+  };
+  return tool;
 }
 
 interface BuiltPrompt {

@@ -651,6 +651,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const [legacyUser, setLegacyUser] = useState(false);
       const [busy, setBusy] = useState<string | null>(null);
       const [diagOpen, setDiagOpen] = useState(false);
+      // User text (questions, context, follow-ups) is private: off the report unless the user opts in.
+      const [diagIncludeText, setDiagIncludeText] = useState(false);
 
       /** Environment facts for the diagnostics report, all already known to this tab. */
       const diagnosticsEnv = (d: DraftConfig): DiagnosticsEnv => ({
@@ -671,9 +673,9 @@ moduleLoaderWindow.__ModuleLoader__!.load({
         },
       });
       const diagnosticsLabels = (): DiagnosticsLabels => ({
-        title: t("diag.reportTitle"), generated: t("diag.generated"), pluginVersion: t("diag.pluginVersion"), uiLanguage: t("diag.uiLanguage"), providers: t("diag.providers"), allowlist: t("diag.allowlist"), allowlistState: allow.present ? (allow.enabled ? t("diag.allowlistOn") : t("diag.allowlistOff")) : t("diag.allowlistAbsent"), settingsRevision: t("diag.settingsRevision"), settings: t("diag.settings"), mode: t("settings.triggerTitle"), contextMode: t("settings.modeTitle"), composition: t("settings.compositionTitle"), chain: t("settings.chainTitle"), records: t("diag.records", { count: listRecords().length }), noRecords: t("diag.empty"), call: "call_id", status: t("diag.status"), running: t("card.statusRunning"), done: t("card.statusDone"), failed: t("card.statusFailed"), model: t("diag.model"), followUp: t("card.followUpTitlePlain"), dual: t("diag.dual"), truncated: t("card.truncated"), question: t("diag.question"), context: t("diag.context"), followUpText: t("diag.followUpText"), answer: t("diag.answer"), usage: t("diag.usage"), transcript: t("diag.transcript"), attempts: t("diag.attempts"), notes: t("diag.notes"), omitted: t("diag.omitted"),
+        title: t("diag.reportTitle"), generated: t("diag.generated"), pluginVersion: t("diag.pluginVersion"), uiLanguage: t("diag.uiLanguage"), providers: t("diag.providers"), allowlist: t("diag.allowlist"), allowlistState: allow.present ? (allow.enabled ? t("diag.allowlistOn") : t("diag.allowlistOff")) : t("diag.allowlistAbsent"), settingsRevision: t("diag.settingsRevision"), settings: t("diag.settings"), mode: t("settings.triggerTitle"), contextMode: t("settings.modeTitle"), composition: t("settings.compositionTitle"), chain: t("settings.chainTitle"), records: t("diag.records", { count: listRecords().length }), noRecords: t("diag.empty"), call: "call_id", status: t("diag.status"), running: t("card.statusRunning"), done: t("card.statusDone"), failed: t("card.statusFailed"), model: t("diag.model"), followUp: t("card.followUpTitlePlain"), dual: t("diag.dual"), truncated: t("card.truncated"), question: t("diag.question"), context: t("diag.context"), followUpText: t("diag.followUpText"), answer: t("diag.answer"), usage: t("diag.usage"), transcript: t("diag.transcript"), attempts: t("diag.attempts"), notes: t("diag.notes"), omitted: t("diag.omitted"), textOmitted: t("diag.textOmitted"), modeInherited: t("card.modeInherited"), modeStandalone: t("card.modeStandalone"), modeThread: t("diag.modeThread"), thread: t("diag.thread"), hostLog: t("diag.hostLog"),
       });
-      const diagnosticsMarkdown = () => (draft ? buildDiagnosticsMarkdown(diagnosticsEnv(draft), diagnosticsLabels()) : "");
+      const diagnosticsMarkdown = () => (draft ? buildDiagnosticsMarkdown(diagnosticsEnv(draft), diagnosticsLabels(), { includeText: diagIncludeText }) : "");
       const exportDiagnostics = () => {
         const text = diagnosticsMarkdown();
         if (!text) return;
@@ -1054,7 +1056,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("div", { style: { display: "flex", gap: 8, flexShrink: 0 } },
               h("button", { style: SET.btn, type: "button", onClick: () => setDiagOpen(true) }, t("diag.view")),
               h("button", { style: SET.btn, type: "button", disabled: !draft, onClick: () => exportDiagnostics() }, t("diag.export")))),
-          diagOpen && draft ? h(DiagnosticsModal, { markdown: diagnosticsMarkdown(), onExport: exportDiagnostics, onClose: () => setDiagOpen(false) }) : null,
+          diagOpen && draft ? h(DiagnosticsModal, { markdown: diagnosticsMarkdown(), includeText: diagIncludeText, onToggleIncludeText: () => setDiagIncludeText((v) => !v), onExport: exportDiagnostics, onClose: () => setDiagOpen(false) }) : null,
           h("div", { style: { ...SET.row, display: "block" } },
             h("div", { style: SET.title }, t("about.title")),
             h("div", { style: { ...SET.desc, marginTop: 4 } }, t("about.by"), h("a", { href: REPO_URL, target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "yyty947"), t("about.inspired"), h("a", { href: "https://github.com/pixelsama/codex-advisor", target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "pixelsama/codex-advisor"), t("about.end")),
@@ -1117,8 +1119,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
      * overlay/menu shadow the rest of the page uses. Shows the same Markdown
      * the export writes, so what a user reads is what they attach.
      */
-    function DiagnosticsModal({ markdown, onExport, onClose }: { markdown: string; onExport: () => void; onClose: () => void }) {
-      const [copied, setCopied] = useState(false);
+    function DiagnosticsModal({ markdown, includeText, onToggleIncludeText, onExport, onClose }: { markdown: string; includeText: boolean; onToggleIncludeText: () => void; onExport: () => void; onClose: () => void }) {
       useEffect(() => {
         const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") onClose(); };
         document.addEventListener("keydown", onKey);
@@ -1127,10 +1128,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const copy = async () => {
         try {
           await navigator.clipboard.writeText(markdown);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
         } catch {
-          setCopied(false);
+          /* clipboard unavailable: the export button still works */
         }
       };
       return h("div", { role: "presentation", onMouseDown: (ev: React.MouseEvent) => { if (ev.target === ev.currentTarget) onClose(); }, style: { position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(0,0,0,0.45)" } },
@@ -1141,8 +1140,10 @@ moduleLoaderWindow.__ModuleLoader__!.load({
               h("div", { style: SET.desc }, t("diag.modalDesc"))),
             h("button", { style: { ...SET.btn, width: 28, padding: 0, fontSize: 14 }, type: "button", "aria-label": t("diag.close"), onClick: onClose }, "✕")),
           h("pre", { style: { flex: 1, minHeight: 0, margin: 0, padding: "14px 18px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12, lineHeight: 1.6, fontFamily: "var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)", background: "transparent", color: "inherit" } }, markdown),
-          h("div", { style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, padding: "12px 18px", borderTop: "1px solid var(--dsw-alias-border-l2)" } },
-            h("span", { style: { ...okStyle, marginRight: "auto", opacity: copied ? 1 : 0 } }, t("diag.copied")),
+          h("div", { style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, padding: "12px 18px", borderTop: "1px solid var(--dsw-alias-border-l2)", flexWrap: "wrap" } },
+            h("label", { style: { display: "flex", alignItems: "center", gap: 6, marginRight: "auto", fontSize: 12, color: "var(--dsw-alias-label-secondary)", cursor: "pointer", whiteSpace: "nowrap" } },
+              h("input", { type: "checkbox", checked: includeText, onChange: onToggleIncludeText }),
+              t("diag.includeText")),
             h("button", { style: SET.btn, type: "button", onClick: copy }, t("diag.copy")),
             h("button", { style: SET.btn, type: "button", onClick: onExport }, t("diag.export")),
             h("button", { style: SET.btnPrimary, type: "button", onClick: onClose }, t("diag.close")))));

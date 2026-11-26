@@ -1,5 +1,6 @@
 import { ADVISOR_PRESET_ID, applyAdvisorToolMask, registerAdvisorPreset, type PresetRegistryLike, type RestrictableTools } from "./advisor/preset";
 import { SessionEventLog } from "./advisor/eventlog";
+import { hostLog, takeRecent } from "./hostlog";
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy";
 import { Config, normalizeConfig, type AdvisorConfig } from "./config";
 import { detectLanguageStrongly, resolveLanguage, type Lang } from "./i18n";
@@ -37,8 +38,13 @@ interface HostContext {
 
 function makeLogger(ctx: HostContext): Logger {
   const named = typeof ctx.logger === "function" ? ctx.logger("dsh-advisor-chain") : undefined;
-  if (named) return (message) => named.info(message);
-  return (message) => console.info(`[dsh-advisor-chain] ${message}`);
+  // Every line also goes to the plugin's own ring/file (see src/hostlog.ts),
+  // which is what the diagnostics report can show.
+  return (message) => {
+    hostLog(message);
+    if (named) named.info(message);
+    else console.info(`[dsh-advisor-chain] ${message}`);
+  };
 }
 
 export function apply(ctx: HostContext, _config: unknown) {
@@ -84,7 +90,7 @@ export function apply(ctx: HostContext, _config: unknown) {
     log,
   });
   ctx.effect(() => registry.install(), "dsh-advisor-chain: advisor child watcher");
-  ctx.effect(() => ctx.tools.register(createSecondOpinionTool({ host, registry, getConfig: liveConfig, log })), "dsh-advisor-chain: second_opinion tool");
+  ctx.effect(() => ctx.tools.register(createSecondOpinionTool({ host, registry, getConfig: liveConfig, log, hostDiag: takeRecent })), "dsh-advisor-chain: second_opinion tool");
 
   // The lean advisor composition (read / grep / glob / shell only). Registered
   // best-effort: without the preset service, or when its mount fails, advisor

@@ -31,6 +31,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 - `KNOWN_SESSION_EVENT_TYPES` 只允许**读**垫片（旧会话用），永不往会话日志写自定义事件；宿主明确否决了事件名注册。
 - `snapshotEvents()` 已被宿主标 deprecated，目前可用；升级宿主时核对。
 - fork 不含当前轮且在本机 JSONL 后端复制父日志——不用 fork，用 spawn + 抄本。
+- 客户端 `apply` 里任何"便利性"注册（会话事件定义、图标 slot）都要包 try/catch：宿主注册表的校验错误（例如会话事件定义 `target` 与 `buildViewNode` 必须成对）若逃出 `apply`，整个插件都加载失败。
 
 ## 成本
 

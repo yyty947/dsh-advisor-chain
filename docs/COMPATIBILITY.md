@@ -13,6 +13,7 @@ DSH 几乎每天发版，且多为预发布。每次升级宿主后、以及每�
 | 5 | `KNOWN_SESSION_EVENT_TYPES` 未被 `Object.freeze`；读路径对未知非 ignorable 类型仍拒绝重建 | `dsh-session/src/known-event-types.ts`、`surface.js` 的 `surfaceOpOf` | 垫片退化为日志告警；旧会话打不开 |
 | 6 | `Session.snapshotEvents()` 已标 `@deprecated`，目前只作回退（跟踪器没见到该会话时）；主路径是 `session/event` 是否对**每条**追加事件（含子会话建立阶段的 `subagent/descriptor`、`sandbox/mode`）都发出 | 在宿主源码里搜 `session/event` 的 emit 点；冒烟第 7 条（追问） | 追问被拒为「不是本插件建立的线程」或顾问识别退化到 pending-start 回退 |
 | 7 | `tool.call.toolview` keyed slot；`block.args` 为 `PartialArguments` 读取器；`block.meta` 携带 `presentationMeta` | `dsh-client-ui-tool/src/client/contract/slots.ts`、`tool/ToolCallTree.tsx` | 卡片不渲染或参数读不到 |
+| 7a | `uiConversation.events.register` 的定义：`target` 与 `buildViewNode` **必须成对**，只给 `target` 会在注册时抛错——而 `apply` 里未捕获的异常会让整个插件（工具、设置页、卡片）都加载失败 | `dsh-client-ui-conversation` 的事件注册表 | 0.5.1 开发期实际发生过：诊断定义只声明了 `target`，重启后插件整体没加载。现在两处事件注册都包在 try/catch 里，只退化为"没有该便利功能" |
 | 8 | `remote.settings.update` 为 merge 语义、数组整体替换；`SettingsConflictError` 文案 | `dsh-settings/src/index.ts` | 设置页保存 / 授权异常 |
 | 9 | `settings.section.icon` slot 存在 | 同 7 | 侧栏回退默认齿轮（无害） |
 | 10 | `engines.dsh` 用 `semver.satisfies(v, range, { includePrerelease: true })` 评估 | `dsh-app-boot` 源码 | 范围判断偏差；跑 `node scripts/verify-peer-range.mjs` |

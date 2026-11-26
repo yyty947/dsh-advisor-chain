@@ -93,9 +93,15 @@ export function clearRecords(): void {
   order.length = 0;
 }
 
+/**
+ * State-only conversation definition: no `target` / `buildViewNode` (the
+ * registry requires those two together, and this one renders nothing), so the
+ * registry only runs `match` / `start` / `update` over the events it pages or
+ * follows. Registration is guarded by the caller: this is a convenience, never
+ * a reason for the plugin to fail.
+ */
 export const diagnosticsEventDefinition = {
   kind: "dsh-advisor-chain-diagnostics",
-  target: "chat",
   match(event: SessionEventLike) {
     if (event.type === "tool/call" && event.data?.name === TOOL_NAME && typeof event.data.callId === "string") {
       return { id: event.data.callId, role: "start" };

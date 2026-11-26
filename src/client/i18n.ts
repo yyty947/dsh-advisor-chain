@@ -182,9 +182,8 @@ const zh = {
   "diag.view": "查看",
   "diag.export": "导出 .md",
   "diag.copy": "复制",
-  "diag.copied": "已复制到剪贴板",
   "diag.close": "关闭",
-  "diag.modalDesc": "只读报告；内容与导出文件相同。",
+  "diag.modalDesc": "只读报告；内容与导出文件相同。宿主侧日志另存于 ~/.dsh/dsh-advisor-chain/host.log（浏览器无法读取），反馈时请一并附上。",
   "diag.reportTitle": "Second Opinion 诊断报告",
   "diag.generated": "生成时间（UTC）",
   "diag.pluginVersion": "插件版本",
@@ -210,6 +209,11 @@ const zh = {
   "diag.attempts": "尝试记录",
   "diag.notes": "注记",
   "diag.omitted": "略去",
+  "diag.textOmitted": "{count} 字符（已省略）",
+  "diag.modeThread": "追问线程",
+  "diag.thread": "所属咨询",
+  "diag.hostLog": "宿主侧插件日志",
+  "diag.includeText": "包含问题 / 补充背景 / 追问原文（可能含个人信息）",
 };
 
 export type ClientKey = keyof typeof zh;
@@ -375,9 +379,8 @@ const en: Record<ClientKey, string> = {
   "diag.view": "View",
   "diag.export": "Export .md",
   "diag.copy": "Copy",
-  "diag.copied": "Copied to clipboard",
   "diag.close": "Close",
-  "diag.modalDesc": "Read-only report; identical to the exported file.",
+  "diag.modalDesc": "Read-only report; identical to the exported file. The host-side log lives in ~/.dsh/dsh-advisor-chain/host.log (not readable from the browser) — attach it too when reporting.",
   "diag.reportTitle": "Second Opinion diagnostics report",
   "diag.generated": "Generated (UTC)",
   "diag.pluginVersion": "Plugin version",
@@ -403,6 +406,11 @@ const en: Record<ClientKey, string> = {
   "diag.attempts": "attempts",
   "diag.notes": "notes",
   "diag.omitted": "omitted",
+  "diag.textOmitted": "{count} chars (omitted)",
+  "diag.modeThread": "follow-up thread",
+  "diag.thread": "continues",
+  "diag.hostLog": "Host-side plugin log",
+  "diag.includeText": "Include question / context / follow-up text (may contain personal information)",
 };
 
 export const CLIENT_DICTIONARIES: Record<string, Record<ClientKey, string>> = { zh, en };

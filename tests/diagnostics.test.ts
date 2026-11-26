@@ -3,7 +3,7 @@ import { buildDiagnosticsMarkdown, clearRecords, diagnosticsEventDefinition, lis
 import pkg from "../package.json";
 
 const labels = {
-  title: "Report", generated: "Generated", pluginVersion: "Plugin", uiLanguage: "UI", providers: "Providers", allowlist: "Allowlist", allowlistState: "on", settingsRevision: "Revision", settings: "Settings", mode: "trigger", contextMode: "default mode", composition: "composition", chain: "chain", records: "Consultations", noRecords: "none", call: "call_id", status: "status", running: "running", done: "done", failed: "failed", model: "advisor", followUp: "follow-up", dual: "dual", truncated: "truncated", question: "question", context: "context", followUpText: "follow-up", answer: "answer", usage: "usage", transcript: "transcript", attempts: "attempts", notes: "notes", omitted: "omitted",
+  title: "Report", generated: "Generated", pluginVersion: "Plugin", uiLanguage: "UI", providers: "Providers", allowlist: "Allowlist", allowlistState: "on", settingsRevision: "Revision", settings: "Settings", mode: "trigger", contextMode: "default mode", composition: "composition", chain: "chain", records: "Consultations", noRecords: "none", call: "call_id", status: "status", running: "running", done: "done", failed: "failed", model: "advisor", followUp: "follow-up", dual: "dual", truncated: "truncated", question: "question", context: "context", followUpText: "follow-up", answer: "answer", usage: "usage", transcript: "transcript", attempts: "attempts", notes: "notes", omitted: "omitted", textOmitted: "{count} chars (omitted)", modeInherited: "inherited", modeStandalone: "blind", modeThread: "follow-up thread", thread: "continues", hostLog: "host log",
 };
 
 const env = {
@@ -38,13 +38,13 @@ describe("diagnostics collection", () => {
     clearRecords();
     diagnosticsEventDefinition.start({}, { event: { type: "tool/call", time: 1, data: { callId: "old", name: "second_opinion", arguments: JSON.stringify({ question: "first" }) } } });
     diagnosticsEventDefinition.start({}, { event: { type: "tool/call", time: 2, data: { callId: "new", name: "second_opinion", arguments: JSON.stringify({ question: "second" }) } } });
-    const md = buildDiagnosticsMarkdown(env, labels, 5000);
+    const md = buildDiagnosticsMarkdown(env, labels, { includeText: true }, 5000);
     expect(md).toContain(`- Plugin: ${PLUGIN_VERSION}`);
     expect(PLUGIN_VERSION).toBe(pkg.version);
     expect(md).toContain("- chain: a/1 → b/2");
     expect(md.indexOf("second")).toBeLessThan(md.indexOf("first"));
-    expect(md).toContain("Consultations (2)");
+    expect(md).toContain("## Consultations");
     clearRecords();
-    expect(buildDiagnosticsMarkdown(env, labels, 5000)).toContain("none");
+    expect(buildDiagnosticsMarkdown(env, labels, { includeText: true }, 5000)).toContain("none");
   });
 });

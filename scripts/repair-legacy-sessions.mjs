@@ -165,6 +165,8 @@ async function main() {
   return failures.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Run only when executed directly (not when imported, e.g. from a data: URL in tests).
+const isMain = process.argv[1] && import.meta.url.startsWith("file:") && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
   main().then((code) => process.exit(code), (error) => { console.error(error); process.exit(1); });
 }

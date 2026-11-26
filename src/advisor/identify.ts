@@ -34,6 +34,10 @@ export interface AdvisorChildRecord {
   epoch: number;
   sandbox: SandboxState;
   observation?: ChildObservation;
+  /** Turns the parent session had started (since plugin load) when the child was created; drives turn-based archiving. */
+  parentTurn?: number;
+  /** Set when the thread may no longer be followed up (rounds or turns exhausted); the record is then released. */
+  archived?: string;
 }
 
 /** Records kept in memory; older ones stay reachable through the durable log. */
@@ -117,7 +121,7 @@ export class AdvisorRegistry {
   }
 
   /** Create the record for a child we started, or fill in what `onStart` could not know. */
-  record(input: { childId: string; parentSessionId: string; consultId: string; label: string; provider: string; model: string; dual?: boolean }): AdvisorChildRecord {
+  record(input: { childId: string; parentSessionId: string; consultId: string; label: string; provider: string; model: string; dual?: boolean; parentTurn?: number }): AdvisorChildRecord {
     const existing = this.records.get(input.childId);
     if (existing) {
       if (!existing.consultId) existing.consultId = input.consultId;
@@ -145,6 +149,21 @@ export class AdvisorRegistry {
   /** Whether an advisor child currently has a live Agent (warm) or must be cold-resumed. */
   isLive(childId: string): boolean {
     return this.host.agents.get(childId as never) !== undefined;
+  }
+
+  /** Archive a thread: remember why, release its observation; the durable child log stays. */
+  archive(childId: string, reason: string): void {
+    const record = this.records.get(childId);
+    if (!record) return;
+    record.archived = reason;
+    record.observation?.dispose();
+    record.observation = undefined;
+    this.log(`advisor: thread ${childId} archived (${reason})`);
+  }
+
+  /** Whether a known thread was archived, and why. */
+  archivedReason(childId: string): string | undefined {
+    return this.records.get(childId)?.archived;
   }
 
   /**

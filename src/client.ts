@@ -518,7 +518,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       advisorComposition: "lean" | "inherit";
       advisorPrompt: string;
       chain: DraftChainEntry[];
-      followup: { maxRounds: number };
+      followup: { maxRounds: number; maxTurns: number };
       legacyNoticeDismissed: boolean;
       trigger: { repeatThreshold: number };
       limits: { defaultTimeoutMs: number; transcriptMaxChars: number; perEntryMaxChars: number };
@@ -712,7 +712,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             advisorComposition: value.advisorComposition === "inherit" ? "inherit" : "lean",
             advisorPrompt: typeof value.advisorPrompt === "string" ? value.advisorPrompt : "",
             chain: Array.isArray(value.chain) ? value.chain : [],
-            followup: { maxRounds: value.followup?.maxRounds ?? 8 },
+            followup: { maxRounds: value.followup?.maxRounds ?? 8, maxTurns: value.followup?.maxTurns ?? 10 },
             legacyNoticeDismissed: value.legacyNoticeDismissed === true,
             trigger: { repeatThreshold: value.trigger?.repeatThreshold ?? 3 },
             limits: {
@@ -891,7 +891,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
               maxTokens: clamp(e.maxTokens, 1, 1000000),
               timeoutMs: clamp(e.timeoutMs, 1000, 600000),
             })),
-            followup: { maxRounds: Math.min(20, Math.max(1, draft.followup.maxRounds || 8)) },
+            followup: { maxRounds: Math.min(20, Math.max(1, draft.followup.maxRounds || 8)), maxTurns: Math.min(200, Math.max(0, Math.round(draft.followup.maxTurns ?? 10))) },
             legacyNoticeDismissed: draft.legacyNoticeDismissed,
             trigger: { repeatThreshold: Math.min(10, Math.max(2, draft.trigger.repeatThreshold || 3)) },
             limits: {
@@ -1006,7 +1006,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("div", { style: SET.title }, t("settings.promptTitle")),
             h("div", { style: SET.desc }, t("settings.promptDesc")),
             h("textarea", { style: SET.textarea, value: draft.advisorPrompt, onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => patch({ advisorPrompt: e.target.value }) })),
-          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)) } })),
+          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } })),
+          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } })),
           numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } })),
           numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } })),
           numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } })),

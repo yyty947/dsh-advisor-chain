@@ -134,7 +134,14 @@ function receipt(value: ToolValue, lang: Lang): string {
 function textOfAdvice(value: ToolValue): string {
   const lang: Lang = detectLanguage(value.advice) ?? "zh";
   const notes = value.notes.length ? `\n\n${t(lang, "tool.notes", { notes: value.notes.join(lang === "zh" ? "；" : "; ") })}` : "";
-  const hint = value.consultId ? (value.dual ? t(lang, "tool.hintDual") : t(lang, "tool.hintFollowUp", { id: value.consultId })) : "";
+  const dualIds = value.opinions?.map((o) => o.consultId).filter(Boolean) ?? [];
+  const hint = value.consultId
+    ? value.dual
+      ? dualIds.length
+        ? t(lang, "tool.hintDual", { ids: dualIds.map((id, i) => t(lang, "tool.hintDualId", { n: i + 1, id })).join(lang === "zh" ? "；" : "; ") })
+        : ""
+      : t(lang, "tool.hintFollowUp", { id: value.consultId })
+    : "";
   return [t(lang, "tool.noticeWarning"), receipt(value, lang), value.advice + notes + hint].join("\n");
 }
 
@@ -298,6 +305,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           consultId: args.consult_id,
           followUp: args.follow_up,
           maxRounds: cfg.followup.maxRounds,
+          maxTurns: cfg.followup.maxTurns,
           lang,
         });
         if (!begin.ok) return { ...fail(begin.message), consultId: args.consult_id };
@@ -443,7 +451,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           const firstChild = results.filter(isRun).find((r) => r.ok)?.childId ?? "";
           // Dual children are not follow-up-able; remember that on each record.
           for (const r of results.filter(isRun)) {
-            if (r.ok) deps.registry.record({ childId: r.childId, parentSessionId: String(parent.id), consultId: r.childId, label: ADVISOR_LABEL_PREFIX + "dual", provider: "", model: "", dual: true });
+            if (r.ok) deps.registry.record({ childId: r.childId, parentSessionId: String(parent.id), consultId: r.childId, label: ADVISOR_LABEL_PREFIX + "dual", provider: "", model: "", parentTurn: deps.registry.events?.turnsOf(String(parent.id)) });
           }
           return { advice: sections.join("\n\n———\n\n") + failedNote, model: models.join(" + "), consultId: firstChild, dual: true, truncated: anyTruncated, attempts, notes, parentSessionId: String(parent.id), opinions, mode, ...(prompt.transcript ? { transcript: prompt.transcript } : {}), ...(usage ? { usage } : {}) };
         }

@@ -29,7 +29,7 @@ export interface RepeatPressure {
 
 /** Short messages that only nudge the model to keep going; never a repeated question.
  *  Compared in normalized form (see {@link normalizeUserText}). */
-export const ADVANCE_PHRASES = new Set(["继续", "请继续", "接着", "接着写", "继续吧", "goon", "continue", "pleasecontinue", "next", "ok", "okay", "好的", "嗯", "yes", "y"]);
+export const ADVANCE_PHRASES = new Set(["继续", "请继续", "接着", "接着写", "继续吧", "确认", "确认继续", "好的继续", "好的", "goon", "continue", "pleasecontinue", "next", "ok", "okay", "okcontinue", "goahead", "嗯", "yes", "y"]);
 
 /** Lower-case, punctuation- and whitespace-free form used for equality. */
 export function normalizeUserText(text: string): string {

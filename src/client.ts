@@ -9,6 +9,7 @@
 // the active language and re-renders the outlets registered with `locale: NS`.
 
 import { CLIENT_DICTIONARIES, CLIENT_NS, fallbackTranslate, type Translate } from "./client/i18n";
+import { buildDiagnosticsMarkdown, diagnosticsEventDefinition, listRecords, PLUGIN_VERSION, type ConsultationRecord, type DiagnosticsEnv, type DiagnosticsLabels } from "./client/diagnostics";
 
 interface ModuleLoaderGlobal {
   __ModuleLoader__?: {
@@ -649,6 +650,43 @@ moduleLoaderWindow.__ModuleLoader__!.load({
        *  signal that this installation has sessions with legacy `advisor/*` events. */
       const [legacyUser, setLegacyUser] = useState(false);
       const [busy, setBusy] = useState<string | null>(null);
+      const [diagOpen, setDiagOpen] = useState(false);
+
+      /** Environment facts for the diagnostics report, all already known to this tab. */
+      const diagnosticsEnv = (d: DraftConfig): DiagnosticsEnv => ({
+        uiLanguage: (currentCtx as { locale?: { getLocale(): { active: string } } } | null)?.locale?.getLocale().active ?? "zh",
+        providerCount: providers.length,
+        allowlist: { present: allow.present, enabled: allow.enabled, routes: allow.routes.length },
+        settingsRevision: revision,
+        config: {
+          enabled: d.enabled,
+          mode: d.mode,
+          contextMode: d.contextMode,
+          composition: d.advisorComposition,
+          maxRounds: d.followup?.maxRounds ?? 8,
+          maxTurns: d.followup?.maxTurns ?? 10,
+          limits: { defaultTimeoutMs: d.limits?.defaultTimeoutMs ?? 300000, transcriptMaxChars: d.limits?.transcriptMaxChars ?? 120000, perEntryMaxChars: d.limits?.perEntryMaxChars ?? 4000 },
+          repeatThreshold: d.trigger?.repeatThreshold ?? 3,
+          chain: (d.chain ?? []).map((e) => `${e.provider}/${e.model}`),
+        },
+      });
+      const diagnosticsLabels = (): DiagnosticsLabels => ({
+        title: t("diag.reportTitle"), generated: t("diag.generated"), pluginVersion: t("diag.pluginVersion"), uiLanguage: t("diag.uiLanguage"), providers: t("diag.providers"), allowlist: t("diag.allowlist"), allowlistState: allow.present ? (allow.enabled ? t("diag.allowlistOn") : t("diag.allowlistOff")) : t("diag.allowlistAbsent"), settingsRevision: t("diag.settingsRevision"), settings: t("diag.settings"), mode: t("settings.triggerTitle"), contextMode: t("settings.modeTitle"), composition: t("settings.compositionTitle"), chain: t("settings.chainTitle"), records: t("diag.records", { count: listRecords().length }), noRecords: t("diag.empty"), call: "call_id", status: t("diag.status"), running: t("card.statusRunning"), done: t("card.statusDone"), failed: t("card.statusFailed"), model: t("diag.model"), followUp: t("card.followUpTitlePlain"), dual: t("diag.dual"), truncated: t("card.truncated"), question: t("diag.question"), context: t("diag.context"), followUpText: t("diag.followUpText"), answer: t("diag.answer"), usage: t("diag.usage"), transcript: t("diag.transcript"), attempts: t("diag.attempts"), notes: t("diag.notes"), omitted: t("diag.omitted"),
+      });
+      const diagnosticsMarkdown = () => (draft ? buildDiagnosticsMarkdown(diagnosticsEnv(draft), diagnosticsLabels()) : "");
+      const exportDiagnostics = () => {
+        const text = diagnosticsMarkdown();
+        if (!text) return;
+        const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `second-opinion-diagnostics-${new Date().toISOString().slice(0, 10)}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
       const [saving, setSaving] = useState(false);
       const [msg, setMsg] = useState("");
       const [error, setError] = useState("");
@@ -986,16 +1024,16 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("button", { style: SET.btn, type: "button", onClick: dismissLegacyNotice }, t("banner.dismiss"))) : null,
           h(SRow, { title: t("settings.enabledTitle"), desc: t("settings.enabledDesc") },
             h(Toggle, { checked: draft.enabled, label: t("settings.enabledTitle"), onChange: (next: boolean) => patch({ enabled: next }) })),
-          h(SRow, { title: t("settings.triggerTitle"), desc: t("settings.triggerDesc"), hint: t("hint.trigger") },
+          h(SRow, { title: t("settings.triggerTitle"), desc: t("settings.triggerDesc") },
             h(Dropdown, { value: draft.mode, width: 240, ariaLabel: t("settings.triggerTitle"), options: [{ value: "auto", label: t("settings.triggerAuto") }, { value: "manual", label: t("settings.triggerManual") }], onChange: (e: { target: { value: string } }) => patch({ mode: e.target.value as DraftConfig["mode"] }) })),
-          h(SRow, { title: t("settings.modeTitle"), desc: t("settings.modeDesc"), hint: t("hint.mode") },
+          h(SRow, { title: t("settings.modeTitle"), desc: t("settings.modeDesc") },
             h(Dropdown, { value: draft.contextMode, width: 240, ariaLabel: t("settings.modeTitle"), options: [{ value: "inherited", label: t("settings.modeInherited") }, { value: "standalone", label: t("settings.modeStandalone") }], onChange: (e: { target: { value: string } }) => patch({ contextMode: e.target.value as DraftConfig["contextMode"] }) })),
-          h(SRow, { title: t("settings.compositionTitle"), desc: t("settings.compositionDesc"), hint: t("hint.composition") },
+          h(SRow, { title: t("settings.compositionTitle"), desc: t("settings.compositionDesc") },
             // Wider than the other rows: the menu carries a check column and
             // the English options are long, so a 240 trigger lets the menu overrun the column.
             h(Dropdown, { value: draft.advisorComposition, width: 300, ariaLabel: t("settings.compositionTitle"), options: [{ value: "lean", label: t("settings.compositionLean") }, { value: "inherit", label: t("settings.compositionInherit") }], onChange: (e: { target: { value: string } }) => patch({ advisorComposition: e.target.value as DraftConfig["advisorComposition"] }) })),          h("div", { style: { ...SET.groupHead, alignItems: "flex-start" } },
             h("div", { style: { minWidth: 0 } },
-              h("div", { style: SET.title }, t("settings.chainTitle"), h(HintMark, { text: t("hint.chain") })),
+              h("div", { style: SET.title }, t("settings.chainTitle")),
               h("div", { style: SET.desc }, t("settings.chainDesc"))),
             h("div", { style: { display: "flex", gap: 8, flexShrink: 0 } },
               unauthorized.length > 0 && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize(unauthorized) }, allow.enabled ? t("settings.chainAuthorizeAll") : t("settings.chainEnableAndAuthorizeAll")) : null,
@@ -1003,15 +1041,20 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           ...draft.chain.map((entry, index) => entryNode(index, entry)),
           draft.chain.length === 0 ? h("div", { style: { ...SET.desc, padding: "0 0 12px" } }, t("settings.chainEmpty")) : null,
           h("div", { style: { padding: "16px 0", borderBottom: "0.5px solid var(--dsw-alias-border-l2)" } },
-            h("div", { style: SET.title }, t("settings.promptTitle"), h(HintMark, { text: t("hint.prompt") })),
+            h("div", { style: SET.title }, t("settings.promptTitle")),
             h("div", { style: SET.desc }, t("settings.promptDesc")),
             h("textarea", { style: SET.textarea, value: draft.advisorPrompt, onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => patch({ advisorPrompt: e.target.value }) })),
-          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } }), false, t("hint.followUp")),
-          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } }), false, t("hint.archiveTurns")),
-          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } }), false, t("hint.timeout")),
-          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } }), false, t("hint.transcriptBudget")),
-          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } }), false, t("hint.perEntry")),
-          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? 3, 2, 10, 1, (v) => patch({ trigger: { repeatThreshold: Math.min(10, Math.max(2, v || 3)) } }), true, t("hint.repeat")),
+          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } })),
+          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } })),
+          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } })),
+          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } })),
+          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } })),
+          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? 3, 2, 10, 1, (v) => patch({ trigger: { repeatThreshold: Math.min(10, Math.max(2, v || 3)) } }), true),
+          h(SRow, { title: t("diag.title"), desc: t("diag.desc") },
+            h("div", { style: { display: "flex", gap: 8, flexShrink: 0 } },
+              h("button", { style: SET.btn, type: "button", onClick: () => setDiagOpen(true) }, t("diag.view")),
+              h("button", { style: SET.btn, type: "button", disabled: !draft, onClick: () => exportDiagnostics() }, t("diag.export")))),
+          diagOpen && draft ? h(DiagnosticsModal, { markdown: diagnosticsMarkdown(), onExport: exportDiagnostics, onClose: () => setDiagOpen(false) }) : null,
           h("div", { style: { ...SET.row, display: "block" } },
             h("div", { style: SET.title }, t("about.title")),
             h("div", { style: { ...SET.desc, marginTop: 4 } }, t("about.by"), h("a", { href: REPO_URL, target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "yyty947"), t("about.inspired"), h("a", { href: "https://github.com/pixelsama/codex-advisor", target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "pixelsama/codex-advisor"), t("about.end")),
@@ -1064,9 +1107,45 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       return h("label", { style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } }, h("span", { style: SET.fieldLabel }, label, hint ? h(HintMark, { text: hint }) : null), children);
     }
 
-    /** A small "?" whose explanation shows on hover / focus (native tooltip, no dependency). */
+    /** A "?" whose explanation shows on hover / focus (native tooltip, no dependency). */
     function HintMark({ text }: { text: string }) {
       return h("span", { title: text, "aria-label": text, tabIndex: 0, style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 14, height: 14, marginLeft: 6, borderRadius: "50%", border: "1px solid var(--dsw-alias-border-l2)", fontSize: 10, lineHeight: 1, color: "var(--dsw-alias-label-secondary)", cursor: "help", verticalAlign: "middle", userSelect: "none" } }, "?");
+    }
+
+    /**
+     * Diagnostics dialog: theme-token surfaces, the host's radius scale, the
+     * overlay/menu shadow the rest of the page uses. Shows the same Markdown
+     * the export writes, so what a user reads is what they attach.
+     */
+    function DiagnosticsModal({ markdown, onExport, onClose }: { markdown: string; onExport: () => void; onClose: () => void }) {
+      const [copied, setCopied] = useState(false);
+      useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") onClose(); };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+      }, [onClose]);
+      const copy = async () => {
+        try {
+          await navigator.clipboard.writeText(markdown);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          setCopied(false);
+        }
+      };
+      return h("div", { role: "presentation", onMouseDown: (ev: React.MouseEvent) => { if (ev.target === ev.currentTarget) onClose(); }, style: { position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(0,0,0,0.45)" } },
+        h("div", { role: "dialog", "aria-modal": true, "aria-label": t("diag.title"), style: { width: "min(780px, 100%)", maxHeight: "82vh", display: "flex", flexDirection: "column", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", border: "1px solid var(--dsw-alias-border-l1)", borderRadius: R.xl, boxShadow: "0 16px 48px rgba(0,0,0,0.24)", overflow: "hidden" } },
+          h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 18px", borderBottom: "1px solid var(--dsw-alias-border-l2)" } },
+            h("div", null,
+              h("div", { style: { fontSize: 15, fontWeight: 600 } }, t("diag.title")),
+              h("div", { style: SET.desc }, t("diag.modalDesc"))),
+            h("button", { style: { ...SET.btn, width: 28, padding: 0, fontSize: 14 }, type: "button", "aria-label": t("diag.close"), onClick: onClose }, "✕")),
+          h("pre", { style: { flex: 1, minHeight: 0, margin: 0, padding: "14px 18px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12, lineHeight: 1.6, fontFamily: "var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)", background: "transparent", color: "inherit" } }, markdown),
+          h("div", { style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, padding: "12px 18px", borderTop: "1px solid var(--dsw-alias-border-l2)" } },
+            h("span", { style: { ...okStyle, marginRight: "auto", opacity: copied ? 1 : 0 } }, t("diag.copied")),
+            h("button", { style: SET.btn, type: "button", onClick: copy }, t("diag.copy")),
+            h("button", { style: SET.btn, type: "button", onClick: onExport }, t("diag.export")),
+            h("button", { style: SET.btnPrimary, type: "button", onClick: onClose }, t("diag.close")))));
     }
 
     function Dropdown({ value, onChange, width, ariaLabel, options }: { value: string; onChange: (e: { target: { value: string } }) => void; width: number | string; ariaLabel?: string; options: Array<{ value: string; label: string }> }) {
@@ -1172,7 +1251,11 @@ moduleLoaderWindow.__ModuleLoader__!.load({
         }) as unknown as (scoped: unknown) => unknown);
       }
       // Legacy cards: replay only.
-      if (ctx.uiConversation?.events?.register) ctx.uiConversation.events.register(legacyAdvisorCardDefinition);
+      if (ctx.uiConversation?.events?.register) {
+        ctx.uiConversation.events.register(legacyAdvisorCardDefinition);
+        // Diagnostics: collect every second_opinion call/result the page sees (no rendering).
+        ctx.uiConversation.events.register(diagnosticsEventDefinition as unknown as Record<string, unknown>);
+      }
       // The tool's own row in the chat (keyed by wire tool name).
       ctx.slots.inject("tool.call.toolview", () =>
         ctx.slots.register({ name: "tool.call.toolview", key: "second_opinion", locale: CLIENT_NS }, SecondOpinionToolRow as unknown as (props: unknown) => React.ReactElement));

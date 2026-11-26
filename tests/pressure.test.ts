@@ -63,6 +63,7 @@ describe("RepeatPressureTracker", () => {
     tracker.handleEvent("s1", userEvent("继续"));
     tracker.handleEvent("s1", userEvent("继续"));
     tracker.handleEvent("s1", userEvent("Please continue"));
+    tracker.handleEvent("s1", userEvent("确认，继续")); // a confirmation is not a repeated question either
     tracker.handleEvent("s1", userEvent("!!!"));
     tracker.handleEvent("s1", userEvent("好的"));
     expect(tracker.get("s1")).toBeUndefined();

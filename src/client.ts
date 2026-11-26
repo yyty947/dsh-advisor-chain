@@ -925,9 +925,9 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const showLegacyNotice = legacyUser && !draft.legacyNoticeDismissed;
       const unauthorized = draft.chain.filter((e) => e.provider && e.model && ["unauthorized", "selection-off"].includes(statusOf(e).kind));
 
-      const numRow = (title: string, desc: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, last = false) =>
+      const numRow = (title: string, desc: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, last = false, hint?: string) =>
         h("div", { style: { ...SET.row, ...(last ? { borderBottom: "none" } : null) } },
-          h("div", { style: { minWidth: 0 } }, h("div", { style: SET.title }, title), h("div", { style: SET.desc }, desc)),
+          h("div", { style: { minWidth: 0 } }, h("div", { style: SET.title }, title, hint ? h(HintMark, { text: hint }) : null), h("div", { style: SET.desc }, desc)),
           h("input", { style: { ...SET.control, width: 110 }, type: "number", min, max, step, value, "aria-label": title, disabled: saving, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value)) }));
 
       const modelField = (index: number, entry: DraftChainEntry) => {
@@ -947,7 +947,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const effortField = (index: number, entry: DraftChainEntry) => {
         const declared = catalogOf(entry.provider).find((m) => m.id === entry.model)?.efforts ?? [];
         const options = [{ value: "", label: declared.length ? t("entry.effortDefault") : t("entry.effortDefaultUndeclared") }, ...declared.map((v) => ({ value: v, label: v })), ...(entry.reasoningEffort && !declared.includes(entry.reasoningEffort) ? [{ value: entry.reasoningEffort, label: t("entry.effortUndeclaredOption", { effort: entry.reasoningEffort }) }] : [])];
-        return h(Field, { label: t("entry.effortField") }, h(Dropdown, { width: 180, ariaLabel: t("entry.effortField"), value: entry.reasoningEffort ?? "", options, onChange: (e: { target: { value: string } }) => patchEntry(index, { reasoningEffort: e.target.value || undefined }) }));
+        return h(Field, { label: t("entry.effortField"), hint: t("hint.effort") }, h(Dropdown, { width: 180, ariaLabel: t("entry.effortField"), value: entry.reasoningEffort ?? "", options, onChange: (e: { target: { value: string } }) => patchEntry(index, { reasoningEffort: e.target.value || undefined }) }));
       };
 
       const entryNode = (index: number, entry: DraftChainEntry) => {
@@ -957,8 +957,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("span", { style: { ...SET.desc, marginTop: 0, width: 22 } }, `#${index + 1}`),
             h("span", { style: status.kind === "ok" ? okStyle : status.kind === "effort-undeclared" || status.kind === "catalog-unknown" ? warnStyle : errorStyle }, status.kind === "ok" ? t("status.ok") : status.kind === "provider-missing" ? t("status.providerMissing") : status.kind === "model-unknown" ? t("status.modelUnknown") : status.kind === "catalog-unknown" ? t("status.catalogUnknown") : status.kind === "selection-off" ? t("status.selectionOff") : status.kind === "unauthorized" ? t("status.unauthorized") : t("status.effortUndeclared")),
             h("span", { style: { flex: 1 } }),
-            status.kind === "unauthorized" && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize([entry]) }, t("entry.authorize")) : null,
-            status.kind === "selection-off" && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize([entry]) }, t("entry.authorizeEnable")) : null,
+            status.kind === "unauthorized" && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize([entry]), title: t("hint.authorize") }, t("entry.authorize")) : null,
+            status.kind === "selection-off" && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize([entry]), title: t("hint.authorize") }, t("entry.authorizeEnable")) : null,
             h("button", { style: SET.btn, type: "button", "aria-label": t("common.moveUp"), title: t("common.moveUp"), onClick: () => moveEntry(index, -1), disabled: index === 0 }, "↑"),
             h("button", { style: SET.btn, type: "button", "aria-label": t("common.moveDown"), title: t("common.moveDown"), onClick: () => moveEntry(index, 1), disabled: index === draft.chain.length - 1 }, "↓"),
             h("button", { style: SET.btn, type: "button", onClick: () => removeEntry(index) }, t("common.delete"))),
@@ -966,13 +966,13 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           // field. Fixed name column; provider and model split the rest evenly
           // and ellipsize instead of overflowing.
           h("div", { style: { display: "grid", gridTemplateColumns: "minmax(130px, 160px) minmax(0, 1fr) minmax(0, 1fr)", gap: 12, alignItems: "end" } },
-            h(Field, { label: t("entry.labelField") }, h("input", { style: { ...SET.control, width: "100%", boxSizing: "border-box" }, placeholder: t("entry.labelPlaceholder"), value: entry.label ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { label: e.target.value }) })),
+            h(Field, { label: t("entry.labelField"), hint: t("hint.label") }, h("input", { style: { ...SET.control, width: "100%", boxSizing: "border-box" }, placeholder: t("entry.labelPlaceholder"), value: entry.label ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { label: e.target.value }) })),
             h(Field, { label: t("entry.providerField") }, h(Dropdown, { width: "100%", ariaLabel: t("entry.providerField"), value: entry.provider, options: providers.length ? providers.map((p) => ({ value: p.id, label: p.name && p.name !== p.id ? `${p.id}（${p.name}）` : p.id })) : [{ value: entry.provider, label: entry.provider || t("entry.providerNone") }], onChange: (e: { target: { value: string } }) => patchProvider(index, e.target.value) })),
             modelField(index, entry)),
           h("div", { style: { display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 } },
             effortField(index, entry),
-            h(Field, { label: t("entry.maxTokensField") }, h("input", { style: { ...SET.control, width: 120 }, type: "number", min: 1, value: entry.maxTokens ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { maxTokens: e.target.value === "" ? undefined : Number(e.target.value) }) })),
-            h(Field, { label: t("entry.timeoutField") }, h("input", { style: { ...SET.control, width: 130 }, type: "number", min: 1000, max: 600000, step: 500, value: entry.timeoutMs ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { timeoutMs: e.target.value === "" ? undefined : Number(e.target.value) }) }))),
+            h(Field, { label: t("entry.maxTokensField"), hint: t("hint.maxTokens") }, h("input", { style: { ...SET.control, width: 120 }, type: "number", min: 1, value: entry.maxTokens ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { maxTokens: e.target.value === "" ? undefined : Number(e.target.value) }) })),
+            h(Field, { label: t("entry.timeoutField"), hint: t("hint.entryTimeout") }, h("input", { style: { ...SET.control, width: 130 }, type: "number", min: 1000, max: 600000, step: 500, value: entry.timeoutMs ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { timeoutMs: e.target.value === "" ? undefined : Number(e.target.value) }) }))),
           status.kind !== "ok" ? h("div", { style: { ...smallStyle, ...(status.kind === "effort-undeclared" || status.kind === "catalog-unknown" ? warnStyle : errorStyle), marginTop: 8 } }, status.text) : null);
       };
 
@@ -986,16 +986,16 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("button", { style: SET.btn, type: "button", onClick: dismissLegacyNotice }, t("banner.dismiss"))) : null,
           h(SRow, { title: t("settings.enabledTitle"), desc: t("settings.enabledDesc") },
             h(Toggle, { checked: draft.enabled, label: t("settings.enabledTitle"), onChange: (next: boolean) => patch({ enabled: next }) })),
-          h(SRow, { title: t("settings.triggerTitle"), desc: t("settings.triggerDesc") },
+          h(SRow, { title: t("settings.triggerTitle"), desc: t("settings.triggerDesc"), hint: t("hint.trigger") },
             h(Dropdown, { value: draft.mode, width: 240, ariaLabel: t("settings.triggerTitle"), options: [{ value: "auto", label: t("settings.triggerAuto") }, { value: "manual", label: t("settings.triggerManual") }], onChange: (e: { target: { value: string } }) => patch({ mode: e.target.value as DraftConfig["mode"] }) })),
-          h(SRow, { title: t("settings.modeTitle"), desc: t("settings.modeDesc") },
+          h(SRow, { title: t("settings.modeTitle"), desc: t("settings.modeDesc"), hint: t("hint.mode") },
             h(Dropdown, { value: draft.contextMode, width: 240, ariaLabel: t("settings.modeTitle"), options: [{ value: "inherited", label: t("settings.modeInherited") }, { value: "standalone", label: t("settings.modeStandalone") }], onChange: (e: { target: { value: string } }) => patch({ contextMode: e.target.value as DraftConfig["contextMode"] }) })),
-          h(SRow, { title: t("settings.compositionTitle"), desc: t("settings.compositionDesc") },
+          h(SRow, { title: t("settings.compositionTitle"), desc: t("settings.compositionDesc"), hint: t("hint.composition") },
             // Wider than the other rows: the menu carries a check column and
             // the English options are long, so a 240 trigger lets the menu overrun the column.
             h(Dropdown, { value: draft.advisorComposition, width: 300, ariaLabel: t("settings.compositionTitle"), options: [{ value: "lean", label: t("settings.compositionLean") }, { value: "inherit", label: t("settings.compositionInherit") }], onChange: (e: { target: { value: string } }) => patch({ advisorComposition: e.target.value as DraftConfig["advisorComposition"] }) })),          h("div", { style: { ...SET.groupHead, alignItems: "flex-start" } },
             h("div", { style: { minWidth: 0 } },
-              h("div", { style: SET.title }, t("settings.chainTitle")),
+              h("div", { style: SET.title }, t("settings.chainTitle"), h(HintMark, { text: t("hint.chain") })),
               h("div", { style: SET.desc }, t("settings.chainDesc"))),
             h("div", { style: { display: "flex", gap: 8, flexShrink: 0 } },
               unauthorized.length > 0 && authWritable ? h("button", { style: SET.btn, type: "button", disabled: busy !== null, onClick: () => authorize(unauthorized) }, allow.enabled ? t("settings.chainAuthorizeAll") : t("settings.chainEnableAndAuthorizeAll")) : null,
@@ -1003,15 +1003,15 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           ...draft.chain.map((entry, index) => entryNode(index, entry)),
           draft.chain.length === 0 ? h("div", { style: { ...SET.desc, padding: "0 0 12px" } }, t("settings.chainEmpty")) : null,
           h("div", { style: { padding: "16px 0", borderBottom: "0.5px solid var(--dsw-alias-border-l2)" } },
-            h("div", { style: SET.title }, t("settings.promptTitle")),
+            h("div", { style: SET.title }, t("settings.promptTitle"), h(HintMark, { text: t("hint.prompt") })),
             h("div", { style: SET.desc }, t("settings.promptDesc")),
             h("textarea", { style: SET.textarea, value: draft.advisorPrompt, onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => patch({ advisorPrompt: e.target.value }) })),
-          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } })),
-          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } })),
-          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } })),
-          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } })),
-          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } })),
-          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? 3, 2, 10, 1, (v) => patch({ trigger: { repeatThreshold: Math.min(10, Math.max(2, v || 3)) } }), true),
+          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } }), false, t("hint.followUp")),
+          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } }), false, t("hint.archiveTurns")),
+          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } }), false, t("hint.timeout")),
+          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } }), false, t("hint.transcriptBudget")),
+          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } }), false, t("hint.perEntry")),
+          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? 3, 2, 10, 1, (v) => patch({ trigger: { repeatThreshold: Math.min(10, Math.max(2, v || 3)) } }), true, t("hint.repeat")),
           h("div", { style: { ...SET.row, display: "block" } },
             h("div", { style: SET.title }, t("about.title")),
             h("div", { style: { ...SET.desc, marginTop: 4 } }, t("about.by"), h("a", { href: REPO_URL, target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "yyty947"), t("about.inspired"), h("a", { href: "https://github.com/pixelsama/codex-advisor", target: "_blank", rel: "noreferrer", style: { color: "var(--dsw-alias-brand-primary)" } }, "pixelsama/codex-advisor"), t("about.end")),
@@ -1054,14 +1054,19 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       }, h("span", { style: { position: "absolute", top: 2, left: checked ? 20 : 2, width: 18, height: 18, borderRadius: "50%", background: "var(--dsw-alias-bg-base)", transition: "left 160ms ease" } }));
     }
 
-    function SRow({ title, desc, last, children }: { title: string; desc?: string; last?: boolean; children?: React.ReactNode }) {
+    function SRow({ title, desc, hint, last, children }: { title: string; desc?: string; hint?: string; last?: boolean; children?: React.ReactNode }) {
       return h("div", { style: { ...SET.row, ...(last ? { borderBottom: "none" } : null) } },
-        h("div", { style: { minWidth: 0 } }, h("div", { style: SET.title }, title), desc ? h("div", { style: SET.desc }, desc) : null),
+        h("div", { style: { minWidth: 0 } }, h("div", { style: SET.title }, title, hint ? h(HintMark, { text: hint }) : null), desc ? h("div", { style: SET.desc }, desc) : null),
         children ?? null);
     }
 
-    function Field({ label, children }: { label: string; children?: React.ReactNode }) {
-      return h("label", { style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } }, h("span", { style: SET.fieldLabel }, label), children);
+    function Field({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
+      return h("label", { style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } }, h("span", { style: SET.fieldLabel }, label, hint ? h(HintMark, { text: hint }) : null), children);
+    }
+
+    /** A small "?" whose explanation shows on hover / focus (native tooltip, no dependency). */
+    function HintMark({ text }: { text: string }) {
+      return h("span", { title: text, "aria-label": text, tabIndex: 0, style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 14, height: 14, marginLeft: 6, borderRadius: "50%", border: "1px solid var(--dsw-alias-border-l2)", fontSize: 10, lineHeight: 1, color: "var(--dsw-alias-label-secondary)", cursor: "help", verticalAlign: "middle", userSelect: "none" } }, "?");
     }
 
     function Dropdown({ value, onChange, width, ariaLabel, options }: { value: string; onChange: (e: { target: { value: string } }) => void; width: number | string; ariaLabel?: string; options: Array<{ value: string; label: string }> }) {

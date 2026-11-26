@@ -460,6 +460,18 @@ describe("follow-up validation", () => {
     expect(threadFactsFromEvents(descriptorEvents("nope", 1).slice(1))).toBeUndefined();
   });
 
+  it("does not count harness snapshots filed as user messages in the child's log as follow-up rounds", () => {
+    // Real child logs carry the prompt (relay), the host's runtime-context snapshot, then the follow-up (relay).
+    const events = [
+      { type: "subagent/descriptor", seq: 0, time: 0, data: { version: 3, mode: "continuable", provider: "spawn", label: `${ADVISOR_LABEL_PREFIX}x`, agentProvider: "p", agentModel: "m" } },
+      { type: "user/message", seq: 1, time: 0, data: { source: { kind: "agent-message", form: "relay" }, content: [] } },
+      { type: "user/message", seq: 2, time: 0, data: { source: { kind: "runtime-context", form: "snapshot" }, content: [] } },
+      { type: "user/message", seq: 3, time: 0, data: { source: { kind: "time-context", form: "snapshot" }, content: [] } },
+      { type: "user/message", seq: 4, time: 0, data: { source: { kind: "agent-message", form: "relay" }, content: [] } },
+    ];
+    expect(threadFactsFromEvents(events)?.followUps).toBe(1);
+  });
+
   it("rejects an unknown or foreign consult_id and enforces the round cap", async () => {
     const host = fakeHost();
     const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });

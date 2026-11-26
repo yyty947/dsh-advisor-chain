@@ -30,13 +30,23 @@ export function threadFactsFromEvents(events: readonly EventLike[]): ThreadFacts
     return undefined;
   }
   if (!descriptor) return undefined;
-  const userMessages = events.filter((e) => e.type === "user/message").length;
+  // Count only conversational messages: the host also files its runtime /
+  // time snapshots as user-role messages in the child's log, and those are
+  // not follow-up rounds (the initial prompt is the first real one).
+  const userMessages = events.filter((e) => e.type === "user/message" && isConversational(e)).length;
   return {
     label: descriptor.label,
     provider: "agentProvider" in descriptor ? descriptor.agentProvider : undefined,
     model: "agentModel" in descriptor ? descriptor.agentModel : undefined,
     followUps: Math.max(0, userMessages - 1),
   };
+}
+
+/** Whether a user-role event is a real conversation message rather than harness context injected into the child. */
+function isConversational(event: EventLike): boolean {
+  const data = (event.data ?? {}) as { source?: { kind?: string }; message?: { source?: { kind?: string } } };
+  const kind = data.source?.kind ?? data.message?.source?.kind;
+  return kind === undefined || kind === "user" || kind === "agent-message";
 }
 
 interface SessionQueryLike {

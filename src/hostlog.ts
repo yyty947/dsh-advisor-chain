@@ -34,6 +34,10 @@ const ring: HostLogLine[] = [];
 let counter = 0;
 let lastAttached = 0;
 let filePath: string | undefined | null = null;
+/** Bytes written since the last rotation check; avoids a statSync on every line. */
+let fileBytes = -1;
+/** Set when a rotation failed (e.g. the rotated file is locked on Windows): keep logging to the ring, stop touching the file. */
+let fileDisabled = false;
 
 /** Resolve the log file path once; undefined when the home cannot be determined. */
 function resolveFilePath(): string | undefined {
@@ -54,23 +58,33 @@ function localIso(now: Date): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}${sign}${pad(Math.floor(offset / 60))}:${pad(offset % 60)}`;
 }
 
-/** Append one line to the ring and the file. */
+/** Append one line to the ring and (unless disabled) the file. */
 export function hostLog(message: string, now = new Date()): HostLogLine {
   const line: HostLogLine = { index: ++counter, time: localIso(now), message };
   ring.push(line);
   while (ring.length > MAX_LINES) ring.shift();
   const file = resolveFilePath();
-  if (file) {
+  const text = `[${line.time}] ${message}\n`;
+  if (file && !fileDisabled) {
     try {
       mkdirSync(dirname(file), { recursive: true });
-      try {
-        if (statSync(file).size > MAX_FILE_BYTES) renameSync(file, file.replace(/\.log$/, ".1.log"));
-      } catch {
-        /* no file yet */
+      if (fileBytes < 0) {
+        try {
+          fileBytes = statSync(file).size;
+        } catch {
+          fileBytes = 0;
+        }
       }
-      appendFileSync(file, `[${line.time}] ${message}\n`, "utf8");
+      if (fileBytes > MAX_FILE_BYTES) {
+        // Rotation is the one step that can fail on a locked file; if it does,
+        // stop writing rather than grow the file without bound.
+        renameSync(file, file.replace(/\.log$/, ".1.log"));
+        fileBytes = 0;
+      }
+      appendFileSync(file, text, "utf8");
+      fileBytes += Buffer.byteLength(text, "utf8");
     } catch {
-      /* best-effort */
+      fileDisabled = true;
     }
   }
   return line;
@@ -99,4 +113,6 @@ export function resetHostLogForTests(): void {
   counter = 0;
   lastAttached = 0;
   filePath = null;
+  fileBytes = -1;
+  fileDisabled = false;
 }

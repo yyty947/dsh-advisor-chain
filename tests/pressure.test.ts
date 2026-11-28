@@ -73,4 +73,22 @@ describe("RepeatPressureTracker", () => {
     tracker.handleEvent("s1", userEvent("fix the bug"));
     expect(tracker.get("s1")?.count).toBe(2);
   });
+
+  it("ignores harness context the host files as user messages (snapshots, catalogs) — neither counting it nor letting it break a streak", () => {
+    const tracker = new RepeatPressureTracker();
+    const injected = (kind: string, text: string) => ({ type: "user/message", data: { source: { kind, form: "snapshot" }, content: [{ type: "text", text }] } });
+    tracker.handleEvent("s1", userEvent("为什么不工作"));
+    tracker.handleEvent("s1", injected("time-context", "当前时间 2026-11-29"));
+    tracker.handleEvent("s1", injected("runtime-context", "cwd: C:\\x"));
+    tracker.handleEvent("s1", userEvent("为什么不工作"));
+    expect(tracker.get("s1")).toEqual({ count: 2, text: "为什么不工作" });
+    // Two identical injected snapshots in a row are not a repeated question either.
+    tracker.handleEvent("s2", injected("time-context", "同一快照"));
+    tracker.handleEvent("s2", injected("time-context", "同一快照"));
+    expect(tracker.get("s2")).toBeUndefined();
+    // Messages without a source (older logs) still count as the user's.
+    tracker.handleEvent("s3", { type: "user/message", data: { content: [{ type: "text", text: "旧日志" }] } });
+    tracker.handleEvent("s3", { type: "user/message", data: { content: [{ type: "text", text: "旧日志" }] } });
+    expect(tracker.get("s3")?.count).toBe(2);
+  });
 });

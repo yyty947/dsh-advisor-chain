@@ -29,6 +29,27 @@ describe("host log", () => {
     expect(recent.at(-1)).toContain("line 39");
     expect(linesAfter(0).length).toBe(42);
   });
+
+  it("stops writing to the file when rotation fails, instead of growing it without bound", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const home = mkdtempSync(join(tmpdir(), "dsh-advisor-hostlog-rot-"));
+    const earlier = process.env.DSH_HOME;
+    process.env.DSH_HOME = home;
+    resetHostLogForTests();
+    const file = path.join(home, "dsh-advisor-chain", "host.log");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "x".repeat(1024 * 1024 + 10));
+    // A directory where the rotated file would go makes the rename fail on every platform.
+    fs.mkdirSync(file.replace(/\.log$/, ".1.log"));
+    hostLogLine("after overflow");
+    const size = fs.statSync(file).size;
+    for (let i = 0; i < 20; i++) hostLogLine(`more ${i}`);
+    expect(fs.statSync(file).size).toBe(size); // no unbounded growth
+    expect(linesAfter(0).length).toBe(21); // the ring still has everything
+    process.env.DSH_HOME = earlier;
+    resetHostLogForTests();
+  });
 });
 
 import { hostLog } from "../src/hostlog";

@@ -139,6 +139,13 @@ describe("buildTranscript", () => {
     expect(result.clippedCount).toBe(2);
   });
 
+  it("clips a multi-block message to the per-entry cap in total, not per block", () => {
+    const manyBlocks = assistant(...Array.from({ length: 6 }, (_, i) => ({ type: "text", text: `b${i}`.repeat(50) })));
+    const result = buildTranscript([manyBlocks], { maxChars: 100000, perEntryMaxChars: 100 });
+    expect(result.text.length).toBeLessThan(100 + 60); // entry text ≈ cap + clip marker
+    expect(result.clippedCount).toBeGreaterThan(0);
+  });
+
   it("returns only a placeholder when nothing is renderable", () => {
     const result = buildTranscript([{ role: "system", content: [] }], opts);
     expect(result.text).toBe("");

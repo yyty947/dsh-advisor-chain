@@ -27,7 +27,7 @@ export interface AdvisorChildRecord {
   readonly label: string;
   provider: string;
   model: string;
-  /** Set when the child was one half of a dual consultation (not follow-up-able). */
+  /** Set when the child was one half of a dual consultation; informational — each half is a normal, follow-up-able thread. */
   dual?: boolean;
   readonly createdAt: number;
   /** Activation epochs seen for this child (initial start + each cold resume). */
@@ -36,6 +36,8 @@ export interface AdvisorChildRecord {
   observation?: ChildObservation;
   /** Turns the parent session had started (since plugin load) when the child was created; drives turn-based archiving. */
   parentTurn?: number;
+  /** True while a follow-up round is being delivered or waited on; a concurrent follow-up is refused as "still answering". */
+  followUpInFlight?: boolean;
   /** Set when the thread may no longer be followed up (rounds or turns exhausted); the record is then released. */
   archived?: string;
 }
@@ -63,6 +65,8 @@ interface TurnWaiter {
   resolve: () => void;
   reject: (error: unknown) => void;
   signal?: AbortSignal;
+  /** Removes the waiter's abort listener; every exit path calls it. */
+  off: () => void;
 }
 
 export class AdvisorRegistry {
@@ -128,6 +132,9 @@ export class AdvisorRegistry {
       if (!existing.provider) existing.provider = input.provider;
       if (!existing.model) existing.model = input.model;
       if (input.dual) existing.dual = true;
+      // The subagent/start listener creates the record before start.ts knows
+      // the parent's turn; a later call must fill it in (and never erase it).
+      if (existing.parentTurn === undefined && input.parentTurn !== undefined) existing.parentTurn = input.parentTurn;
       this.records.delete(input.childId);
       this.records.set(input.childId, existing);
       return existing;
@@ -142,6 +149,7 @@ export class AdvisorRegistry {
       const evicted = this.records.get(oldest);
       evicted?.observation?.dispose();
       this.records.delete(oldest);
+      this.failWaiters(oldest, new Error(`advisor thread ${oldest} evicted from memory`));
     }
     return record;
   }
@@ -151,14 +159,25 @@ export class AdvisorRegistry {
     return this.host.agents.get(childId as never) !== undefined;
   }
 
-  /** Archive a thread: remember why, release its observation; the durable child log stays. */
+  /** Archive a thread: remember why, release its observation and waiters; the durable child log stays. */
   archive(childId: string, reason: string): void {
     const record = this.records.get(childId);
     if (!record) return;
     record.archived = reason;
     record.observation?.dispose();
     record.observation = undefined;
+    this.failWaiters(childId, new Error(`advisor thread ${childId} is archived: ${reason}`));
     this.log(`advisor: thread ${childId} archived (${reason})`);
+  }
+
+  /** Settle every waiter of a child with an error (eviction, archive). */
+  private failWaiters(childId: string, error: Error): void {
+    for (const waiter of [...this.turnWaiters]) {
+      if (waiter.childId !== childId) continue;
+      this.turnWaiters.splice(this.turnWaiters.indexOf(waiter), 1);
+      waiter.off();
+      waiter.reject(error);
+    }
   }
 
   /** Whether a known thread was archived, and why. */
@@ -174,17 +193,22 @@ export class AdvisorRegistry {
   waitForTurnEnd(childId: string, gate: { minEpoch: number; minTurnEnds: number }, signal?: AbortSignal): Promise<void> {
     if (this.turnGateOpen(childId, gate)) return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
-      const waiter: TurnWaiter = { childId, ...gate, resolve, reject, signal };
+      let settled = false;
+      const waiter: TurnWaiter = { childId, ...gate, resolve, reject, signal, off: () => {} };
+      // One remover for every exit path: the abort listener must not outlive the waiter.
+      waiter.off = () => signal?.removeEventListener("abort", onAbort);
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        const i = this.turnWaiters.indexOf(waiter);
+        if (i >= 0) this.turnWaiters.splice(i, 1);
+        reject(signal!.reason ?? new DOMException("Aborted", "AbortError"));
+      };
       this.turnWaiters.push(waiter);
-      signal?.addEventListener(
-        "abort",
-        () => {
-          const i = this.turnWaiters.indexOf(waiter);
-          if (i >= 0) this.turnWaiters.splice(i, 1);
-          reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-        },
-        { once: true },
-      );
+      signal?.addEventListener("abort", onAbort, { once: true });
+      // Resolve/reject through wrappers so `settled` and the listener stay in step.
+      waiter.resolve = () => { if (!settled) { settled = true; waiter.off(); resolve(); } };
+      waiter.reject = (error: unknown) => { if (!settled) { settled = true; waiter.off(); reject(error); } };
     });
   }
 

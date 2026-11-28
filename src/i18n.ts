@@ -391,3 +391,8 @@ export function detectLanguageStrongly(text: string): Lang | undefined {
 export function resolveLanguage(sample: string): Lang {
   return detectLanguage(sample) ?? AUTO_DEFAULT;
 }
+
+/** Join list items with the language's separator. */
+export function joinList(lang: Lang, items: readonly string[]): string {
+  return items.filter(Boolean).join(lang === "zh" ? "；" : "; ");
+}

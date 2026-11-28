@@ -11,6 +11,7 @@
 import { CLIENT_DICTIONARIES, CLIENT_NS, fallbackTranslate, type Translate } from "./client/i18n";
 import { buildDiagnosticsMarkdown, diagnosticsEventDefinition, listRecords, PLUGIN_VERSION, type ConsultationRecord, type DiagnosticsEnv, type DiagnosticsLabels } from "./client/diagnostics";
 import { newestAdvisorChild, type CatalogEntry } from "./client/catalog";
+import { BOUNDS, clampInt, type Bound } from "./limits";
 
 interface ModuleLoaderGlobal {
   __ModuleLoader__?: {
@@ -766,13 +767,13 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             advisorComposition: value.advisorComposition === "inherit" ? "inherit" : "lean",
             advisorPrompt: typeof value.advisorPrompt === "string" ? value.advisorPrompt : "",
             chain: Array.isArray(value.chain) ? value.chain : [],
-            followup: { maxRounds: value.followup?.maxRounds ?? 8, maxTurns: value.followup?.maxTurns ?? 10 },
+            followup: { maxRounds: value.followup?.maxRounds ?? BOUNDS.followup.maxRounds.default, maxTurns: value.followup?.maxTurns ?? BOUNDS.followup.maxTurns.default },
             legacyNoticeDismissed: value.legacyNoticeDismissed === true,
-            trigger: { repeatThreshold: value.trigger?.repeatThreshold ?? 3 },
+            trigger: { repeatThreshold: value.trigger?.repeatThreshold ?? BOUNDS.trigger.repeatThreshold.default },
             limits: {
-              defaultTimeoutMs: value.limits?.defaultTimeoutMs ?? 300000,
-              transcriptMaxChars: value.limits?.transcriptMaxChars ?? 120000,
-              perEntryMaxChars: value.limits?.perEntryMaxChars ?? 4000,
+              defaultTimeoutMs: value.limits?.defaultTimeoutMs ?? BOUNDS.limits.defaultTimeoutMs.default,
+              transcriptMaxChars: value.limits?.transcriptMaxChars ?? BOUNDS.limits.transcriptMaxChars.default,
+              perEntryMaxChars: value.limits?.perEntryMaxChars ?? BOUNDS.limits.perEntryMaxChars.default,
             },
           };
           setDraft(next);
@@ -942,12 +943,12 @@ moduleLoaderWindow.__ModuleLoader__!.load({
               provider: e.provider,
               model: e.model,
               ...(e.reasoningEffort ? { reasoningEffort: e.reasoningEffort } : {}),
-              maxTokens: clamp(e.maxTokens, 1, 1000000),
-              timeoutMs: clamp(e.timeoutMs, 1000, 600000),
+              maxTokens: clamp(e.maxTokens, BOUNDS.entry.maxTokens.min, BOUNDS.entry.maxTokens.max),
+              timeoutMs: clamp(e.timeoutMs, BOUNDS.entry.timeoutMs.min, BOUNDS.entry.timeoutMs.max),
             })),
-            followup: { maxRounds: Math.min(20, Math.max(1, draft.followup.maxRounds || 8)), maxTurns: Math.min(200, Math.max(0, Math.round(draft.followup.maxTurns ?? 10))) },
+            followup: { maxRounds: clampInt(draft.followup.maxRounds, BOUNDS.followup.maxRounds), maxTurns: clampInt(draft.followup.maxTurns, BOUNDS.followup.maxTurns) },
             legacyNoticeDismissed: draft.legacyNoticeDismissed,
-            trigger: { repeatThreshold: Math.min(10, Math.max(2, draft.trigger.repeatThreshold || 3)) },
+            trigger: { repeatThreshold: clampInt(draft.trigger.repeatThreshold, BOUNDS.trigger.repeatThreshold) },
             limits: {
               defaultTimeoutMs: clamp(draft.limits.defaultTimeoutMs, 1000, 600000) ?? 300000,
               transcriptMaxChars: clamp(draft.limits.transcriptMaxChars, 2000, 400000) ?? 120000,
@@ -979,10 +980,10 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const showLegacyNotice = legacyUser && !draft.legacyNoticeDismissed;
       const unauthorized = draft.chain.filter((e) => e.provider && e.model && ["unauthorized", "selection-off"].includes(statusOf(e).kind));
 
-      const numRow = (title: string, desc: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, last = false, hint?: string) =>
+      const numRow = (title: string, desc: string, value: number, bound: Bound, step: number, onChange: (v: number) => void, last = false, hint?: string) =>
         h("div", { style: { ...SET.row, ...(last ? { borderBottom: "none" } : null) } },
           h("div", { style: { minWidth: 0 } }, h("div", { style: SET.title }, title, hint ? h(HintMark, { text: hint }) : null), h("div", { style: SET.desc }, desc)),
-          h("input", { style: { ...SET.control, width: 110 }, type: "number", min, max, step, value, "aria-label": title, disabled: saving, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value)) }));
+          h("input", { style: { ...SET.control, width: 110 }, type: "number", min: bound.min, max: bound.max, step, value, "aria-label": title, disabled: saving, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value)) }));
 
       const modelField = (index: number, entry: DraftChainEntry) => {
         const catalog = catalogOf(entry.provider);
@@ -1025,8 +1026,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             modelField(index, entry)),
           h("div", { style: { display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 } },
             effortField(index, entry),
-            h(Field, { label: t("entry.maxTokensField"), hint: t("hint.maxTokens") }, h("input", { style: { ...SET.control, width: 120 }, type: "number", min: 1, value: entry.maxTokens ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { maxTokens: e.target.value === "" ? undefined : Number(e.target.value) }) })),
-            h(Field, { label: t("entry.timeoutField"), hint: t("hint.entryTimeout") }, h("input", { style: { ...SET.control, width: 130 }, type: "number", min: 1000, max: 600000, step: 500, value: entry.timeoutMs ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { timeoutMs: e.target.value === "" ? undefined : Number(e.target.value) }) }))),
+            h(Field, { label: t("entry.maxTokensField"), hint: t("hint.maxTokens") }, h("input", { style: { ...SET.control, width: 120 }, type: "number", min: BOUNDS.entry.maxTokens.min, max: BOUNDS.entry.maxTokens.max, value: entry.maxTokens ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { maxTokens: e.target.value === "" ? undefined : Number(e.target.value) }) })),
+            h(Field, { label: t("entry.timeoutField"), hint: t("hint.entryTimeout") }, h("input", { style: { ...SET.control, width: 130 }, type: "number", min: BOUNDS.entry.timeoutMs.min, max: BOUNDS.entry.timeoutMs.max, step: 500, value: entry.timeoutMs ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => patchEntry(index, { timeoutMs: e.target.value === "" ? undefined : Number(e.target.value) }) }))),
           status.kind !== "ok" ? h("div", { style: { ...smallStyle, ...(status.kind === "effort-undeclared" || status.kind === "catalog-unknown" ? warnStyle : errorStyle), marginTop: 8 } }, status.text) : null);
       };
 
@@ -1060,12 +1061,12 @@ moduleLoaderWindow.__ModuleLoader__!.load({
             h("div", { style: SET.title }, t("settings.promptTitle")),
             h("div", { style: SET.desc }, t("settings.promptDesc")),
             h("textarea", { style: SET.textarea, value: draft.advisorPrompt, onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => patch({ advisorPrompt: e.target.value }) })),
-          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? 8, 1, 20, 1, (v) => patch({ followup: { maxRounds: Math.min(20, Math.max(1, v || 8)), maxTurns: draft.followup?.maxTurns ?? 10 } })),
-          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? 10, 0, 200, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? 8, maxTurns: Math.min(200, Math.max(0, Math.round(v || 0))) } })),
-          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? 300000, 1000, 600000, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || 300000 } })),
-          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? 120000, 2000, 400000, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || 120000 } })),
-          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? 4000, 200, 20000, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || 4000 } })),
-          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? 3, 2, 10, 1, (v) => patch({ trigger: { repeatThreshold: Math.min(10, Math.max(2, v || 3)) } }), true),
+          numRow(t("settings.followUpTitle"), t("settings.followUpDesc"), draft.followup?.maxRounds ?? BOUNDS.followup.maxRounds.default, BOUNDS.followup.maxRounds, 1, (v) => patch({ followup: { maxRounds: clampInt(v, BOUNDS.followup.maxRounds), maxTurns: draft.followup?.maxTurns ?? BOUNDS.followup.maxTurns.default } })),
+          numRow(t("settings.archiveTurnsTitle"), t("settings.archiveTurnsDesc"), draft.followup?.maxTurns ?? BOUNDS.followup.maxTurns.default, BOUNDS.followup.maxTurns, 1, (v) => patch({ followup: { maxRounds: draft.followup?.maxRounds ?? BOUNDS.followup.maxRounds.default, maxTurns: clampInt(v, BOUNDS.followup.maxTurns) } })),
+          numRow(t("settings.timeoutTitle"), t("settings.timeoutDesc"), draft.limits?.defaultTimeoutMs ?? BOUNDS.limits.defaultTimeoutMs.default, BOUNDS.limits.defaultTimeoutMs, 500, (v) => patch({ limits: { ...draft.limits, defaultTimeoutMs: v || BOUNDS.limits.defaultTimeoutMs.default } })),
+          numRow(t("settings.transcriptTitle"), t("settings.transcriptDesc"), draft.limits?.transcriptMaxChars ?? BOUNDS.limits.transcriptMaxChars.default, BOUNDS.limits.transcriptMaxChars, 1000, (v) => patch({ limits: { ...draft.limits, transcriptMaxChars: v || BOUNDS.limits.transcriptMaxChars.default } })),
+          numRow(t("settings.perEntryTitle"), t("settings.perEntryDesc"), draft.limits?.perEntryMaxChars ?? BOUNDS.limits.perEntryMaxChars.default, BOUNDS.limits.perEntryMaxChars, 100, (v) => patch({ limits: { ...draft.limits, perEntryMaxChars: v || BOUNDS.limits.perEntryMaxChars.default } })),
+          numRow(t("settings.repeatTitle"), t("settings.repeatDesc"), draft.trigger?.repeatThreshold ?? BOUNDS.trigger.repeatThreshold.default, BOUNDS.trigger.repeatThreshold, 1, (v) => patch({ trigger: { repeatThreshold: clampInt(v, BOUNDS.trigger.repeatThreshold) } }), true),
           h(SRow, { title: t("diag.title"), desc: t("diag.desc") },
             h("div", { style: { display: "flex", gap: 8, flexShrink: 0 } },
               h("button", { style: SET.btn, type: "button", onClick: () => setDiagOpen(true) }, t("diag.view")),

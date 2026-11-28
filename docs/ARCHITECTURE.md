@@ -78,6 +78,8 @@ src/
 
 **顾问意见的处理分三档。** 一致或只是补充细节 → 主模型静默融入，不另起说明；明显分歧 → 主模型先自行查证再裁决，但推翻顾问时要用一句话写明分歧点和依据（完全静默会让第二意见失去可审计性，也助长自我合理化）；只有分歧取决于用户的偏好/优先级、或选错代价高且不可逆时才升级给用户，并且避开术语、用几句通俗的话说明利弊（可接 `ask_user_question`）。事实问题自己查，偏好问题不替用户决定——这是升级判据的核心。
 
+**运行中的卡片靠子代理目录找顾问。** 咨询结果出来前没有 meta，但每次咨询都先建子会话再运行，所以客户端用 `session` 作用域的 `useProjection('subagentCatalog')` 取父会话目录里最新的、label 以 `second-opinion:` 开头的 continuable 子会话作为「查看过程」的目标；宿主没有这个注入面时按钮不显示。
+
 ## 5. 文案与语言
 
 客户端（设置页、卡片、横幅、侧栏）的文案走 `src/client/i18n.ts` 的字典，用宿主的 locale 服务注册（`ctx.locale.register(NS, { zh, en, … })`），界面语言切换时随 `locale: NS` 的注册项重渲染；加语言 = 加一份字典。
@@ -97,7 +99,7 @@ preset（`src/advisor/preset.ts`）的设计：
 - 按**包名**挂载内置包，不受替换工具类插件（如 dsh-ops 改写出厂预设）影响：`tool-fs` 只开 `read` + `readImage`（`write` / `edit` / `applyPatch` 关闭），`tool-fs-search`（grep / glob），`tool-pwsh` / `tool-bash`。这些包因此是本插件的 dependency（范围与 peer 相同，pnpm 链接到宿主已有的同一版本）。
 - 工具掩码是**对全局层的 deny 名单**，不是 allow 名单：限制挂在作用域层上，顾问 agent 看到的是自己的空层 + preset 层，read / grep 与掩码同在 preset 层；allow 名单不能写本层注册的名字，`allow: []` 则会把 preset 自己的工具一并挡掉。deny 名单枚举宿主级工具（MCP、second_opinion、plugin manager…），监听 `tools/change` 动态重算，因为 MCP 工具可能在插件激活后才注册。
 - 不挂：技能目录、规划、委派、todo、ask-user、web、cordis、present、office、plugin-manager。`agent-instructions`（项目的 AGENTS.md，上限 64KB）不挂。
-- 我们的系统提示段对顾问会话返回空串（按会话记录的 preset 判断）。
+- 我们的系统提示段对顾问会话返回空串（按会话记录的 preset 判断；宿主没有 presetForSession 时退化为顾问也能看到该段——无害，前言已声明继承内容不适用）。
 - 启动前 `ctx.agentPresets.resolve(id)`，preset 激活失败则回退为继承主对话组成，原因写进结果注记（宿主不落日志，这是唯一的可见诊断通道）；设置「顾问组成」可强制「继承」。
 - 残留：宿主级的 MCP **说明段**（Github / Stitch 的使用指引）仍会进顾问的系统提示，它们是提示段不是工具，无法按作用域裁剪；约 2k token。
 

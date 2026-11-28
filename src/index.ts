@@ -110,15 +110,24 @@ export function apply(ctx: HostContext, _config: unknown) {
 
   const systemPrompt = ctx.systemPrompt ?? (typeof ctx.get === "function" ? (ctx.get("systemPrompt") as HostContext["systemPrompt"]) : undefined);
   if (systemPrompt) {
-    // Observability for the hard trigger: log once per streak when it reaches
-    // the threshold, so the behavior can be verified without inspecting prompts.
-    const loggedStreaks = new Map<string, number>();
-    // Per session: the language the section has settled on (a mixed-language
+    // Per session (one bounded table): the hard-trigger streak already logged
+    // (observability), the language the section has settled on (a mixed-language
     // message must not flip it), the last model-relevant settings, and the
-    // change notes the model has been shown.
-    const languageLatch = new Map<string, Lang>();
-    const lastConfig = new Map<string, AdvisorConfig>();
-    const changeNotes = new Map<string, string[]>();
+    // (most-recent-first eviction, like every other per-session map here).
+    const MAX_TRACKED_SESSIONS = 64;
+    const sessionState = new Map<string, { lang?: Lang; lastConfig?: AdvisorConfig; notes: string[]; loggedStreak?: number }>();
+    const stateOf = (sessionId: string) => {
+      let state = sessionState.get(sessionId);
+      if (state) sessionState.delete(sessionId);
+      else state = { notes: [] };
+      sessionState.set(sessionId, state);
+      while (sessionState.size > MAX_TRACKED_SESSIONS) {
+        const oldest = sessionState.keys().next().value;
+        if (oldest === undefined) break;
+        sessionState.delete(oldest);
+      }
+      return state;
+    };
     ctx.effect(
       () =>
         systemPrompt.section({
@@ -133,38 +142,38 @@ export function apply(ctx: HostContext, _config: unknown) {
             // An advisor child must not see the usage boundary of the tool it is forbidden to call.
             if (presets?.presetForSession?.(assembly?.session as never) === ADVISOR_PRESET_ID) return "";
             const sessionId = assembly?.session?.id;
+            const state = sessionId ? stateOf(sessionId) : undefined;
             const pressure = pressureTracker.get(sessionId);
-            if (sessionId && pressure && pressure.count >= cfg.trigger.repeatThreshold && loggedStreaks.get(sessionId) !== pressure.count) {
-              loggedStreaks.set(sessionId, pressure.count);
+            if (state && sessionId && pressure && pressure.count >= cfg.trigger.repeatThreshold && state.loggedStreak !== pressure.count) {
+              state.loggedStreak = pressure.count;
               log(`hard trigger engaged: session ${sessionId} has repeated the same question ${pressure.count} times`);
             }
             // Setting changes the model acts on are announced here on the next
             // step, so its memory of earlier results cannot contradict them.
             let changes: string[] = [];
-            if (sessionId) {
-              const previous = lastConfig.get(sessionId);
+            if (state) {
+              const previous = state.lastConfig;
               if (previous && modelRelevantSignature(previous) !== modelRelevantSignature(cfg)) {
-                const note = describeConfigChange(previous, cfg, latchedLang(sessionId, pressure?.text ?? ""));
+                const note = describeConfigChange(previous, cfg, latchedLang(state, pressure?.text ?? ""));
                 if (note) {
-                  changes = [...(changeNotes.get(sessionId) ?? []), note].slice(-3);
-                  changeNotes.set(sessionId, changes);
+                  state.notes = [...state.notes, note].slice(-3);
                   log(`settings changed mid-session (${sessionId}): ${note}`);
                 }
               }
-              lastConfig.set(sessionId, cfg);
-              changes = changeNotes.get(sessionId) ?? [];
+              state.lastConfig = cfg;
+              changes = state.notes;
             }
-            const lang = latchedLang(sessionId, pressure?.text ?? "");
+            const lang = latchedLang(state, pressure?.text ?? "");
             return buildSectionText(cfg, pressure, cfg.trigger.repeatThreshold, lang, changes);
           },
         }),
       "dsh-advisor-chain: system prompt section",
     );
     /** Resolve and latch the section language: a clear message sets it, an ambiguous one keeps it. */
-    function latchedLang(sessionId: string | undefined, sample: string): Lang {
+    function latchedLang(state: { lang?: Lang } | undefined, sample: string): Lang {
       const strong = detectLanguageStrongly(sample);
-      if (sessionId && strong) languageLatch.set(sessionId, strong);
-      return (sessionId && languageLatch.get(sessionId)) || strong || resolveLanguage(sample);
+      if (state && strong) state.lang = strong;
+      return state?.lang || strong || resolveLanguage(sample);
     }
   }
 

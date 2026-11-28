@@ -16,7 +16,8 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 ## 每次改动
 
 1. 核对宿主契约再写代码：`node_modules/@deepseek-ai/<pkg>/src/` 与 `lib/types/` 是当前宿主版本（0.2.3-alpha.2）的源码和类型；运行中宿主 asar 里的副本只能用支持 asar 的读取工具看。README 散文与真实结构可能不一致（例如 `finish` chunk 多包一层 `reason`），以源码为准。
-2. 用 DSH 运行时的 node/pnpm（见 CONTRIBUTING），跑 `vitest run` + `tsc --noEmit`，全绿再提交；一个逻辑改动一个提交，conventional 前缀，英文。
+2. 用 DSH 运行时的 node/pnpm（见 CONTRIBUTING），跑 `vitest run` + `tsc --noEmit`，全绿再提交；一个逻辑改动一个提交，conventional 前缀，英文。构建/安装链：typecheck 或测试红就**不构建、不安装**——安装命令必须等构建成功后再单独发出，不能和构建放在同一批工具调用里（会把上一轮的旧包/坏包装进 profile）。
+
 3. 用户可见文案：客户端走 `src/client/i18n.ts` 的字典（`t("key")`，zh/en 各一份、键集一致），宿主侧走 `src/i18n.ts`。界面语言跟随 DSH 的 locale，宿主侧文案按用户消息自动判断语言——插件不提供语言设置。工具的参数说明固定英文。
 4. 涉及 `package.json` 的 peer / `engines.dsh` 范围 → 跑 `node scripts/verify-peer-range.mjs`（用 npm 自带的 semver，两种模式）。`node_modules` 里那份 semver 是精简实现，会给错误结论。
 5. 推送前 `git grep` 本机路径、个人供应商名、令牌模式；`lib/` 构建产物随源码一起提交（GitHub 直装靠它）。

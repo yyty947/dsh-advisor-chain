@@ -1,5 +1,5 @@
 import type { AdvisorConfig } from "./config";
-import { t, type HostKey, type Lang } from "./i18n";
+import { joinList, t, type HostKey, type Lang } from "./i18n";
 import type { RepeatPressure } from "./pressure";
 
 /**
@@ -71,5 +71,5 @@ export function describeConfigChange(previous: AdvisorConfig, next: AdvisorConfi
   const before = previous.chain.map((e) => `${e.provider}/${e.model}`).join(" → ");
   const after = next.chain.map((e) => `${e.provider}/${e.model}`).join(" → ");
   if (before !== after) parts.push(t(lang, "change.chain", { from: before || "—", to: after || "—" }));
-  return parts.length ? parts.join(lang === "zh" ? "；" : "; ") : undefined;
+  return parts.length ? joinList(lang, parts) : undefined;
 }

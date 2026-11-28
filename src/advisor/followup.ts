@@ -250,6 +250,8 @@ async function finishFollowUpRound(
     failures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
+    lastActivityAt: 0,
+    toolsPending: 0,
     text,
     toolCalls: 0,
     turnEnds: 0,
@@ -258,7 +260,7 @@ async function finishFollowUpRound(
     ended: true,
     dispose: () => {},
   };
-  const outcome = settleOutcome({ observation: obs, abortedBy, lang });
+  const outcome = settleOutcome({ observation: obs, abortedBy, lang, silenceMs: policy.timeoutMs });
   // A warm follow-up ends its turn without a `subagent/end` record, so no
   // stop reason exists; a turn that ended on its own with answer text is a
   // success.

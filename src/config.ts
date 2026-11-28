@@ -21,7 +21,7 @@ export const ChainEntryConfig = Schema.object({
   model: Schema.string().required().description("该路由下的模型 id。"),
   reasoningEffort: Schema.string().description("推理档位 id；模型未声明该档位时忽略并沿用模型默认。"),
   maxTokens: Schema.number().min(1).description("单次回答的 maxTokens 上限；不设置则用模型默认。"),
-  timeoutMs: Schema.number().min(1000).max(600000).description("该条目的超时毫秒数；不设置则用 limits.defaultTimeoutMs。"),
+  timeoutMs: Schema.number().min(1000).max(600000).description("该条目的静默超时毫秒数（连续无任何输出多久才中止）；不设置则用 limits.defaultTimeoutMs。"),
 });
 
 export const FollowupConfig = Schema.object({
@@ -38,7 +38,7 @@ export const TriggerConfig = Schema.object({
 });
 
 export const LimitsConfig = Schema.object({
-  defaultTimeoutMs: Schema.number().min(1000).max(600000).default(300000).description("链上条目未单独配置时的默认超时（毫秒）。顾问可能先思考再作答，默认给足 5 分钟。"),
+  defaultTimeoutMs: Schema.number().min(1000).max(600000).default(300000).description("链上条目未单独配置时的默认静默超时（毫秒）：顾问连续这么久没有任何输出（推理、正文、工具调用都算输出）才中止。"),
   transcriptMaxChars: Schema.natural().min(2000).max(400000).default(120000).description("发送给顾问的对话抄本字符预算；超出时保留最新部分并标注省略。"),
   perEntryMaxChars: Schema.natural().min(200).max(20000).default(4000).description("抄本中单条消息（含工具结果）的最大字符数。"),
 });

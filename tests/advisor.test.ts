@@ -68,6 +68,8 @@ function observationOf(overrides: Partial<ChildObservation> = {}): ChildObservat
     failures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
+    lastActivityAt: 0,
+    toolsPending: 0,
     text: "",
     toolCalls: 0,
     turnEnds: 0,
@@ -107,7 +109,7 @@ describe("settleOutcome", () => {
     expect(empty.failure).toContain("空响应");
   });
   it("keeps partial text as a truncated success when aborted by our timeout", () => {
-    const r = settleOutcome({ observation: observationOf({ text: "half an answer" }), abortedBy: "idle" });
+    const r = settleOutcome({ observation: observationOf({ text: "half an answer" }), abortedBy: "silent" });
     expect(r).toMatchObject({ ok: true, truncated: true, content: "half an answer" });
   });
   it("prefers the collected failure reason over the stop reason", () => {
@@ -122,45 +124,56 @@ describe("waitWithTimeout", () => {
   const observation = () => obs;
   let obs: ChildObservation;
 
-  it("aborts at the deadline when no answer text has started", async () => {
+  it("aborts after the silence window when the child produced nothing at all", async () => {
     obs = observationOf();
     const aborts: AbortReason[] = [];
     let resolveRun!: (v: string) => void;
     const run = new Promise<string>((r) => (resolveRun = r));
     const p = waitWithTimeout({ run, observation, policy: { timeoutMs: 20 }, abort: (r) => { aborts.push(r); resolveRun("settled"); } });
     const { value, abortedBy } = await p;
-    expect(aborts).toEqual(["deadline"]);
-    expect(abortedBy).toBe("deadline");
+    expect(aborts).toEqual(["silent"]);
+    expect(abortedBy).toBe("silent");
     expect(value).toBe("settled");
   });
 
-  it("extends past the deadline while answer text keeps flowing, then aborts on idle", async () => {
-    obs = observationOf({ answerTextStarted: true, lastAnswerTextAt: Date.now() });
+  it("never cuts a model that is still reasoning: frames of any kind keep it alive past the window, and only silence ends it", async () => {
+    obs = observationOf();
     const aborts: AbortReason[] = [];
     let resolveRun!: (v: string) => void;
     const run = new Promise<string>((r) => (resolveRun = r));
-    const p = waitWithTimeout({ run, observation, policy: { timeoutMs: 20, idleGraceMs: 60 }, abort: (r) => { aborts.push(r); resolveRun("partial"); } });
-    // Answer text keeps flowing for 50 ms past the 20 ms deadline, then stops.
-    const ticker = setInterval(() => { obs.lastAnswerTextAt = Date.now(); obs.text += "…"; }, 10);
+    const p = waitWithTimeout({ run, observation, policy: { timeoutMs: 20 }, abort: (r) => { aborts.push(r); resolveRun("partial"); } });
+    // Reasoning deltas (no answer text) keep arriving for 60 ms — three silence windows — then stop.
+    const ticker = setInterval(() => { obs.lastActivityAt = Date.now(); }, 10);
     const start = Date.now();
-    setTimeout(() => clearInterval(ticker), 50);
+    setTimeout(() => clearInterval(ticker), 60);
     const { value, abortedBy } = await p;
     const elapsed = Date.now() - start;
-    // Past the deadline, and only after the quiet period that followed the last delta.
-    expect(elapsed).toBeGreaterThanOrEqual(50 + 50);
-    expect(abortedBy).toBe("idle");
-    expect(aborts).toEqual(["idle"]);
+    expect(elapsed).toBeGreaterThanOrEqual(60 + 15);
+    expect(abortedBy).toBe("silent");
+    expect(aborts).toEqual(["silent"]);
     expect(value).toBe("partial");
   });
 
-  it("enforces the hard cap regardless of progress", async () => {
-    obs = observationOf({ answerTextStarted: true, lastAnswerTextAt: Date.now() });
+  it("treats a tool call in flight as activity however long the stream is quiet", async () => {
+    obs = observationOf({ toolsPending: 1 });
     const aborts: AbortReason[] = [];
     let resolveRun!: (v: string) => void;
     const run = new Promise<string>((r) => (resolveRun = r));
-    const ticker = setInterval(() => { obs.lastAnswerTextAt = Date.now(); }, 5);
+    const p = waitWithTimeout({ run, observation, policy: { timeoutMs: 20 }, abort: (r) => { aborts.push(r); resolveRun("done"); } });
+    // The tool runs for 50 ms (quiet stream), then the run settles on its own.
+    setTimeout(() => { obs.toolsPending = 0; resolveRun("done"); }, 50);
+    const { value, abortedBy } = await p;
+    expect(abortedBy).toBeUndefined();
+    expect(aborts).toEqual([]);
+    expect(value).toBe("done");
+  });
+
+  it("enforces the hard cap regardless of activity", async () => {
+    obs = observationOf({ toolsPending: 1 });
+    const aborts: AbortReason[] = [];
+    let resolveRun!: (v: string) => void;
+    const run = new Promise<string>((r) => (resolveRun = r));
     const { abortedBy } = await waitWithTimeout({ run, observation, policy: { timeoutMs: 10, hardCapMs: 40 }, abort: (r) => { aborts.push(r); resolveRun("x"); } });
-    clearInterval(ticker);
     expect(abortedBy).toBe("hard-cap");
     expect(aborts).toEqual(["hard-cap"]);
   });
@@ -172,10 +185,9 @@ describe("waitWithTimeout", () => {
     const p = waitWithTimeout({ run: never(), observation, policy: { timeoutMs: 10_000 }, abort, signal: ac.signal });
     setTimeout(() => ac.abort(new DOMException("Aborted", "AbortError")), 10);
     await expect(p).rejects.toThrow("Aborted");
-    expect(abort).toHaveBeenCalledWith("deadline");
+    expect(abort).toHaveBeenCalledWith("silent");
   });
 });
-
 describe("AdvisorRegistry", () => {
   const descriptor = (label: string) => () => ({ label });
   const sandbox = () => ({ setSandboxMode: vi.fn(), overrideOf: vi.fn(() => "read-only") });
@@ -272,6 +284,19 @@ describe("attachObservation", () => {
     ctx.emit("agent/assistant-stream", { agent: child, frame: { type: "chunk", chunk: { type: "tool-call-delta" } } });
     expect(obs.answerTextStarted).toBe(false);
     expect(obs.toolCalls).toBe(1);
+    // Activity for the silence rule: any frame counts; a tool call in flight counts until its result (or the next step).
+    expect(obs.lastActivityAt).toBeGreaterThan(0);
+    expect(obs.toolsPending).toBe(0);
+    ctx.emit("agent/assistant-stream", { agent: child, frame: { type: "chunk", chunk: { type: "block-end", block: { type: "tool-call" } } } });
+    expect(obs.toolsPending).toBe(1);
+    ctx.emit("tools/result", { agent: child });
+    expect(obs.toolsPending).toBe(0);
+    ctx.emit("agent/assistant-stream", { agent: child, frame: { type: "chunk", chunk: { type: "block-end", block: { type: "tool-call" } } } });
+    expect(obs.toolsPending).toBe(1);
+    ctx.emit("agent/assistant-stream", { agent: child, frame: { type: "chunk", chunk: { type: "block-start", blockType: "text" } } });
+    expect(obs.toolsPending).toBe(0); // a new step implies the previous call completed even if its result was never seen
+    ctx.emit("agent/assistant-stream", { agent: fakeAgent("other"), frame: { type: "chunk", chunk: { type: "block-end", block: { type: "tool-call" } } } });
+    expect(obs.toolsPending).toBe(0); // another agent's frames are ignored
     ctx.emit("agent/request-error", { agent: child, failure: { code: "SERVER", message: "down" } });
     await Promise.resolve();
     expect(obs.failures).toHaveLength(1);

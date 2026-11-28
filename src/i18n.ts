@@ -35,7 +35,7 @@ const zh = {
   "prompt.rule2": "2. 不适合：可直接联网查证的简单事实；日常闲聊、纯创意任务。",
   "prompt.rule3": "3. 用户明确要求咨询顾问时必须调用；相关问题合并为一次咨询，不要拆成多次。",
   "prompt.rule4":
-    "4. 顾问指出具体缺陷时先验证再决定；纯观点分歧则吸收后继续，不要反复咨询寻求认同，不采纳时说明理由；不要原样转贴整段顾问回复。顾问说缺少信息时，带着补充后的 context 重新调用，或用 consult_id + follow_up 追问。",
+    "4. 顾问意见的处理：与你的判断一致、或只是补充细节与注意事项时，直接融入方案，不必专门说明。与你的判断有明显分歧时，先自己查证（读代码、跑只读命令、找证据）再裁决，不反复咨询寻求认同，也不原样转贴顾问回复；推翻顾问时在回复里用一句话写明分歧点和你的依据，让用户知道有过不同意见；顾问指出的具体缺陷未解决前不要宣称完成。只有当分歧取决于用户的偏好或优先级、或选错代价高且不可逆时才请用户拍板：避开术语，用几句通俗的话说明核心分歧和各选项的利弊（可用 ask_user_question 给出选项）。顾问说缺少信息时，带着补充后的 context 重新调用，或用 consult_id + follow_up 追问。",
   "prompt.rule5": "5. 追问的结果以工具返回为准；宿主随后可能在对话里投递一条内容相同的子代理完成通知，忽略即可。",
   "prompt.forced":
     "【强制咨询】当前会话中同一问题已被用户重复 {count} 次仍未解决。本轮必须先调用 second_opinion 征求第二意见，再基于顾问意见作答；不得继续重复同一思路。",
@@ -205,7 +205,7 @@ const en: Record<HostKey, string> = {
   "prompt.rule2": "2. Not for: simple facts you can look up online; small talk and purely creative tasks.",
   "prompt.rule3": "3. When the user explicitly asks for an advisor you must call it; merge related questions into one consultation.",
   "prompt.rule4":
-    "4. Verify a concrete defect the advisor points out before acting; absorb pure differences of opinion and move on without consulting again for validation, and state your reasons when you disagree; never paste the advisor's reply verbatim. When the advisor says information is missing, call again with the added context or follow up with consult_id + follow_up.",
+    "4. Handling the advisor's opinion: when it agrees with your judgement or only adds details and cautions, fold it into the plan silently — no separate mention. When it clearly disagrees, verify first (read code, run read-only commands, find evidence) and then decide; do not consult again for validation and never paste the advisor's reply verbatim. When you overrule the advisor, say so in one sentence — the point of disagreement and your evidence — so the user knows a second opinion differed; never claim completion while a concrete defect the advisor raised is unresolved. Escalate to the user only when the disagreement hinges on the user's preferences or priorities, or when choosing wrong is expensive and irreversible: avoid jargon, explain the core disagreement and each option's trade-offs in a few plain sentences (ask_user_question can present the options). When the advisor says information is missing, call again with the added context or follow up with consult_id + follow_up.",
   "prompt.rule5":
     "5. The tool result is authoritative for follow-ups; the host may also deliver a subagent completion notice with the same content into the conversation — ignore it.",
   "prompt.forced":

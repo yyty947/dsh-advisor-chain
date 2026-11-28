@@ -10,6 +10,7 @@
 
 import { CLIENT_DICTIONARIES, CLIENT_NS, fallbackTranslate, type Translate } from "./client/i18n";
 import { buildDiagnosticsMarkdown, diagnosticsEventDefinition, listRecords, PLUGIN_VERSION, type ConsultationRecord, type DiagnosticsEnv, type DiagnosticsLabels } from "./client/diagnostics";
+import { newestAdvisorChild, type CatalogEntry } from "./client/catalog";
 
 interface ModuleLoaderGlobal {
   __ModuleLoader__?: {
@@ -394,6 +395,9 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       phase?: "preparing" | "start" | "result";
       block?: ToolBlock;
       toolName?: string;
+      /** Session-scope injected faces from `ui-session`: the bound session and a projection reader. */
+      sessionId?: string;
+      useProjection?: (key: string) => unknown;
     }
 
     interface ToolArgsLike {
@@ -463,9 +467,19 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       // Dual results render as two columns, each with its own "查看过程" link;
       // otherwise the header link opens the (single) advisor's conversation.
       const dualColumns = meta?.dual && Array.isArray(meta.opinions) && meta.opinions.length === 2 ? meta.opinions : undefined;
+      // While the consultation runs there is no result meta yet, so the child
+      // is found in the parent's subagent catalog: a consultation always
+      // creates its child before running, so the newest advisor-labelled
+      // continuable child is this call's. (`useProjection` is a session-scope
+      // injected face; whether a host has it is fixed for the page's life, so
+      // this conditional call is stable across renders.)
+      const useProjection = props.useProjection;
+      const catalog = useProjection ? (useProjection("subagentCatalog") as CatalogEntry[] | undefined) : undefined;
+      const runningChildId = running && catalog ? newestAdvisorChild(catalog) : undefined;
+      const parent = meta?.parent ?? props.sessionId;
       const processLink = (childId: string | undefined, style: React.CSSProperties = linkButtonStyle) =>
-        openInSidebar && childId && meta?.parent
-          ? h("button", { style, type: "button", title: t("card.openProcessHint"), onClick: () => openInSidebar!(subagentChatAddress(meta.parent!, childId)) }, t("card.openProcess"))
+        openInSidebar && childId && parent
+          ? h("button", { style, type: "button", title: t("card.openProcessHint"), onClick: () => openInSidebar!(subagentChatAddress(parent, childId)) }, t("card.openProcess"))
           : null;
       return h("div", { style: cardStyle, "data-dsh-advisor": "card" },
         h("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4 } },
@@ -475,7 +489,7 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           models.map((m, i) => h("span", { key: i, style: badgeStyle("var(--dsw-alias-brand-primary)") }, m)),
           truncated ? h("span", { style: badgeStyle("var(--dsw-alias-state-warn-primary)") }, t("card.truncated")) : null,
           // The advisor's own conversation (its reads and reasoning) opens in the right Sidebar.
-          dualColumns ? null : processLink(meta?.consultId)),
+          dualColumns ? null : processLink(meta?.consultId ?? runningChildId)),
         question ? h("div", { style: { fontWeight: 600, margin: "6px 0 2px" } }, question) : null,
         context ? h("div", null,
           h("button", { style: toggleStyle, type: "button", onClick: () => setContextOpen(!contextOpen) }, `${contextOpen ? t("common.foldOpen") : t("common.foldClosed")} ${t("card.contextToggle")}`),

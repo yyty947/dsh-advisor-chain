@@ -6,10 +6,12 @@ import type { SubagentRunEndInfo } from "@deepseek-ai/dsh-subagent";
  * Live observation of one advisor child over one activation epoch.
  *
  * Local subagent results carry no failure diagnostic, so the real reasons are
- * collected from the child's own `agent/request-error` events; the timeout
- * rule needs to know whether the child has started emitting ANSWER text
- * (reasoning and tool calls do not count), which only the live stream frames
- * reveal before the assistant message is committed.
+ * collected from the child's own `agent/request-error` events. The timeout
+ * rule needs to know whether the child is still DOING anything — any stream
+ * frame (reasoning, text, tool-call deltas, usage, block boundaries) or a
+ * tool result counts as activity, and a tool call in flight counts too —
+ * because models differ in how long they reason before the first answer
+ * token, and only silence is evidence of a stuck stream.
  */
 export interface ChildObservation {
   readonly childId: string;
@@ -19,6 +21,10 @@ export interface ChildObservation {
   answerTextStarted: boolean;
   /** Timestamp of the last answer text delta; 0 until the first one. */
   lastAnswerTextAt: number;
+  /** Timestamp of the last stream frame or tool result; 0 until the first one. Drives the silence rule. */
+  lastActivityAt: number;
+  /** Tool calls whose result has not been seen yet; a call in flight is activity even though the stream is quiet. */
+  toolsPending: number;
   /** Accumulated answer text of the current step, for partial output on abort. */
   text: string;
   /** Number of tool-call streams the child started in this epoch. */
@@ -73,6 +79,8 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
     failures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
+    lastActivityAt: 0,
+    toolsPending: 0,
     text: "",
     toolCalls: 0,
     turnEnds: 0,
@@ -113,11 +121,19 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
     );
   });
   listen("agent/assistant-stream", (payload) => {
-    const p = payload as { agent?: Agent; frame?: { type?: string; chunk?: { type?: string; text?: string } } };
+    const p = payload as { agent?: Agent; frame?: { type?: string; chunk?: { type?: string; text?: string; blockType?: string; block?: { type?: string } } } };
     if (p.agent && p.agent !== child) return;
     const frame = p.frame;
     if (!frame || frame.type !== "chunk" || !frame.chunk) return;
-    if (frame.chunk.type === "usage") {
+    // Every frame is proof of life for the silence rule.
+    obs.lastActivityAt = now();
+    if (frame.chunk.type === "block-start") {
+      // A new step begins: every tool call of the previous step has completed
+      // (its results preceded this step), so a result we never saw cannot linger.
+      obs.toolsPending = 0;
+    } else if (frame.chunk.type === "block-end" && frame.chunk.block?.type === "tool-call") {
+      obs.toolsPending += 1;
+    } else if (frame.chunk.type === "usage") {
       addUsage(obs.usage, (frame.chunk as { usage?: Parameters<typeof addUsage>[1] }).usage ?? {});
     } else if (frame.chunk.type === "text-delta" && typeof frame.chunk.text === "string") {
       obs.answerTextStarted = true;
@@ -129,6 +145,12 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
       obs.answerTextStarted = false;
       obs.lastAnswerTextAt = 0;
     }
+  });
+  // A tool result ends the "call in flight" state. (Scoped dispatch: this
+  // listener sits in the child's scope, so it sees the child's calls only.)
+  listen("tools/result", () => {
+    obs.toolsPending = Math.max(0, obs.toolsPending - 1);
+    obs.lastActivityAt = now();
   });
 
   // `session/event` is the two-argument host event (session, event); it is the

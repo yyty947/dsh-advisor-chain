@@ -90,9 +90,9 @@ export interface AdvisorOutcome {
   failures: LlmFailure[];
 }
 
-export type AbortReason = "deadline" | "idle" | "hard-cap";
+export type AbortReason = "silent" | "hard-cap";
 
-export function settleOutcome(input: { result?: SubagentResult; observation: ChildObservation; abortedBy?: AbortReason; lang?: Lang }): AdvisorOutcome {
+export function settleOutcome(input: { result?: SubagentResult; observation: ChildObservation; abortedBy?: AbortReason; lang?: Lang; silenceMs?: number }): AdvisorOutcome {
   const { result, observation, abortedBy } = input;
   const lang = input.lang ?? "zh";
   const settledText = result ? contentText(result.output) : "";
@@ -109,11 +109,12 @@ export function settleOutcome(input: { result?: SubagentResult; observation: Chi
   // is appended as detail, never promoted above it.
   const stopLabel = stopReason ? STOP_REASON_KEYS[stopReason] ?? undefined : undefined;
   const requestFailure = describeFailures(observation.failures, lang);
-  const timeoutKey: HostKey | undefined =
-    abortedBy === "deadline" ? "timeout.deadline" : abortedBy === "idle" ? "timeout.idle" : abortedBy === "hard-cap" ? "timeout.hardCap" : undefined;
+  const timeoutKey: HostKey | undefined = abortedBy === "silent" ? "timeout.silent" : abortedBy === "hard-cap" ? "timeout.hardCap" : undefined;
   let reason: string;
-  if (timeoutKey) reason = requestFailure ? t(lang, "timeout.withFailure", { reason: t(lang, timeoutKey), detail: requestFailure }) : t(lang, timeoutKey);
-  else if (stopReason === "completed") reason = t(lang, "stop.empty");
+  if (timeoutKey) {
+    const label = t(lang, timeoutKey, { seconds: Math.round(input.silenceMs ? input.silenceMs / 1000 : 0) });
+    reason = requestFailure ? t(lang, "timeout.withFailure", { reason: label, detail: requestFailure }) : label;
+  } else if (stopReason === "completed") reason = t(lang, "stop.empty");
   else if (stopLabel && stopReason !== "error") reason = requestFailure ? t(lang, "stop.withFailure", { reason: t(lang, stopLabel), detail: requestFailure }) : t(lang, stopLabel);
   else reason = requestFailure ?? (stopLabel ? t(lang, stopLabel) : t(lang, "stop.unknown"));
   if (reason.includes(t(lang, "failure.contextWindow"))) reason += t(lang, "stop.contextHint");
@@ -121,19 +122,25 @@ export function settleOutcome(input: { result?: SubagentResult; observation: Chi
 }
 
 export interface TimeoutPolicy {
+  /** Silence window: abort when the child shows no activity (no stream frame, no tool result, no tool call in flight) for this long. */
   timeoutMs: number;
-  /** After answer text has started at the deadline: abort when no new text for this long. */
-  idleGraceMs?: number;
-  /** Absolute cap regardless of progress. */
+  /** Absolute cap regardless of activity. */
   hardCapMs?: number;
 }
 
-export const DEFAULT_IDLE_GRACE_MS = 30_000;
 /** How long a disposed/interrupted child may take to settle before the wait gives up. */
 export const ABORT_SETTLE_GRACE_MS = 5_000;
 
+/** Hard cap: three silence windows, never under ten minutes. */
 export function hardCapOf(timeoutMs: number): number {
   return Math.max(3 * timeoutMs, 10 * 60_000);
+}
+
+/** Whether the child counts as active at `time`: a tool call in flight, or a frame/result within the silence window. */
+export function isActive(obs: ChildObservation | undefined, time: number, silenceMs: number, startedAt: number): boolean {
+  if (!obs) return time - startedAt < silenceMs;
+  if (obs.toolsPending > 0) return true;
+  return time - (obs.lastActivityAt || startedAt) < silenceMs;
 }
 
 export interface WaitInput<T> {
@@ -168,19 +175,20 @@ const sleep = (ms: number, signal?: AbortSignal) =>
   });
 
 /**
- * Await `run` under the advisor timeout rule (architecture §4): the deadline is
- * hard while the child has produced no answer text; once answer text exists the
- * rule switches to an idle timer; a hard cap bounds the total. `abort` is
- * invoked once and `run` is still awaited so the settled result (partial
- * output) is available.
+ * Await `run` under the advisor silence rule (architecture §4): the child is
+ * cut only when it has been SILENT — no stream frame, no tool result and no
+ * tool call in flight — for `timeoutMs`, whatever it was doing before
+ * (a model may reason for minutes before its first answer token; that is
+ * activity, not a hang). A hard cap bounds the total regardless of activity.
+ * `abort` is invoked once and `run` is still awaited so the settled result
+ * (partial output) is available.
  */
 export async function waitWithTimeout<T>(input: WaitInput<T>): Promise<WaitResult<T>> {
   const now = input.now ?? Date.now;
   const lang = input.lang ?? "zh";
   const start = now();
-  const deadline = start + input.policy.timeoutMs;
-  const grace = input.policy.idleGraceMs ?? DEFAULT_IDLE_GRACE_MS;
-  const hardCap = start + (input.policy.hardCapMs ?? hardCapOf(input.policy.timeoutMs));
+  const silenceMs = input.policy.timeoutMs;
+  const hardCap = start + (input.policy.hardCapMs ?? hardCapOf(silenceMs));
   let abortedBy: AbortReason | undefined;
   let abortedAt = 0;
   let settled: { value: T } | undefined;
@@ -210,7 +218,7 @@ export async function waitWithTimeout<T>(input: WaitInput<T>): Promise<WaitResul
       await wakeAtOrSettle(at);
     } catch (error) {
       abortedAt = now();
-      input.abort("deadline");
+      input.abort("silent");
       throw error;
     }
   };
@@ -220,20 +228,14 @@ export async function waitWithTimeout<T>(input: WaitInput<T>): Promise<WaitResul
     if (abortedBy === undefined) {
       if (time >= hardCap) {
         abortNow("hard-cap");
-      } else if (time >= deadline) {
-        if (input.observation()?.answerTextStarted) {
-          // Answer text has begun: only a quiet period may end it now.
-          const idleAt = (input.observation()?.lastAnswerTextAt ?? time) + grace;
-          if (time >= idleAt) abortNow("idle");
-          else {
-            await cancelOnAbort(Math.min(idleAt, hardCap));
-            continue;
-          }
-        } else {
-          abortNow("deadline");
-        }
+      } else if (!isActive(input.observation(), time, silenceMs, start)) {
+        abortNow("silent");
       } else {
-        await cancelOnAbort(Math.min(deadline, hardCap));
+        // Re-check when the silence window would elapse (or at the cap); a
+        // tool call in flight keeps the 1 s tick so a settling run is noticed.
+        const obs = input.observation();
+        const silentAt = (obs?.lastActivityAt || start) + silenceMs;
+        await cancelOnAbort(Math.min(silentAt, hardCap));
         continue;
       }
     }

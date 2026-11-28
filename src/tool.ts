@@ -385,7 +385,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
             signal: exec.signal,
             lang: prompt.lang,
           });
-          const outcome = settleOutcome({ result: value, observation: deps.registry.observation(childId) ?? started.observation, abortedBy, lang: prompt.lang });
+          const outcome = settleOutcome({ result: value, observation: deps.registry.observation(childId) ?? started.observation, abortedBy, lang: prompt.lang, silenceMs: entry.timeoutMs ?? cfg.limits.defaultTimeoutMs });
           if (outcome.ok && outcome.truncated) notes.push(t(prompt.lang, "tool.truncatedNote", { label }));
           const usage = usageOf(started.observation, Date.now() - startedAt);
           return { ...outcome, childId, ...(usage ? { usage } : {}) };

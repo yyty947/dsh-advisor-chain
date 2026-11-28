@@ -1,4 +1,5 @@
 import Schema from "@deepseek-ai/schemastery";
+import { BOUNDS, clampInt } from "./limits";
 
 /**
  * Chain-level advisor persona, edited by the user. The default persona lives
@@ -20,27 +21,27 @@ export const ChainEntryConfig = Schema.object({
   provider: Schema.string().required().description("DSH provider 路由 key，例如 deepseek-official。"),
   model: Schema.string().required().description("该路由下的模型 id。"),
   reasoningEffort: Schema.string().description("推理档位 id；模型未声明该档位时忽略并沿用模型默认。"),
-  maxTokens: Schema.number().min(1).description("单次回答的 maxTokens 上限；不设置则用模型默认。"),
-  timeoutMs: Schema.number().min(1000).max(600000).description("该条目的静默超时毫秒数（连续无任何输出多久才中止）；不设置则用 limits.defaultTimeoutMs。"),
+  maxTokens: Schema.number().min(BOUNDS.entry.maxTokens.min).max(BOUNDS.entry.maxTokens.max).description("单次回答的 maxTokens 上限；不设置则用模型默认。"),
+  timeoutMs: Schema.number().min(BOUNDS.entry.timeoutMs.min).max(BOUNDS.entry.timeoutMs.max).description("该条目的静默超时毫秒数（连续无任何输出多久才中止）；不设置则用 limits.defaultTimeoutMs。"),
 });
 
 export const FollowupConfig = Schema.object({
   /** Hard cap on follow-up rounds per consultation thread. */
-  maxRounds: Schema.natural().min(1).max(20).default(8).description("每个咨询线程最多可追问多少轮。"),
+  maxRounds: Schema.natural().min(BOUNDS.followup.maxRounds.min).max(BOUNDS.followup.maxRounds.max).default(BOUNDS.followup.maxRounds.default).description("每个咨询线程最多可追问多少轮。"),
   /** A thread is archived once the main conversation has started this many turns since the consultation; 0 never archives by turns. */
-  maxTurns: Schema.natural().min(0).max(200).default(10).description("主对话自咨询以来推进多少轮后，该顾问线程归档、不再可追问；0 表示不按轮数归档。"),
+  maxTurns: Schema.natural().min(BOUNDS.followup.maxTurns.min).max(BOUNDS.followup.maxTurns.max).default(BOUNDS.followup.maxTurns.default).description("主对话自咨询以来推进多少轮后，该顾问线程归档、不再可追问；0 表示不按轮数归档。"),
 });
 
 export const TriggerConfig = Schema.object({
   /** Hard trigger: after the same user text repeats this many times, the
    *  system-prompt section escalates to a mandatory-consult instruction. */
-  repeatThreshold: Schema.natural().min(2).max(10).default(3).description("同一用户问题重复出现多少次后，强制提醒主模型咨询顾问。"),
+  repeatThreshold: Schema.natural().min(BOUNDS.trigger.repeatThreshold.min).max(BOUNDS.trigger.repeatThreshold.max).default(BOUNDS.trigger.repeatThreshold.default).description("同一用户问题重复出现多少次后，强制提醒主模型咨询顾问。"),
 });
 
 export const LimitsConfig = Schema.object({
-  defaultTimeoutMs: Schema.number().min(1000).max(600000).default(300000).description("链上条目未单独配置时的默认静默超时（毫秒）：顾问连续这么久没有任何输出（推理、正文、工具调用都算输出）才中止。"),
-  transcriptMaxChars: Schema.natural().min(2000).max(400000).default(120000).description("发送给顾问的对话抄本字符预算；超出时保留最新部分并标注省略。"),
-  perEntryMaxChars: Schema.natural().min(200).max(20000).default(4000).description("抄本中单条消息（含工具结果）的最大字符数。"),
+  defaultTimeoutMs: Schema.number().min(BOUNDS.limits.defaultTimeoutMs.min).max(BOUNDS.limits.defaultTimeoutMs.max).default(BOUNDS.limits.defaultTimeoutMs.default).description("链上条目未单独配置时的默认静默超时（毫秒）：顾问连续这么久没有任何输出（推理、正文、工具调用都算输出）才中止。"),
+  transcriptMaxChars: Schema.natural().min(BOUNDS.limits.transcriptMaxChars.min).max(BOUNDS.limits.transcriptMaxChars.max).default(BOUNDS.limits.transcriptMaxChars.default).description("发送给顾问的对话抄本字符预算；超出时保留最新部分并标注省略。"),
+  perEntryMaxChars: Schema.natural().min(BOUNDS.limits.perEntryMaxChars.min).max(BOUNDS.limits.perEntryMaxChars.max).default(BOUNDS.limits.perEntryMaxChars.default).description("抄本中单条消息（含工具结果）的最大字符数。"),
 });
 
 export const Config = Schema.object({
@@ -99,11 +100,6 @@ export function unwrapVolatile(value: unknown): unknown {
   return value;
 }
 
-function clampInt(value: unknown, fallback: number, lo: number, hi: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(hi, Math.max(lo, Math.round(value)));
-}
-
 /** Best-effort live config snapshot; falls back to schema defaults when a
  *  field is missing so callers never see undefined sub-objects. Tolerates
  *  configs written by earlier releases (unknown keys ignored, effort ids
@@ -132,13 +128,13 @@ export function normalizeConfig(raw: unknown): AdvisorConfig {
             ...(typeof e.timeoutMs === "number" ? { timeoutMs: e.timeoutMs } : {}),
           }))
       : [],
-    followup: { maxRounds: clampInt(cfg.followup?.maxRounds, 8, 1, 20), maxTurns: clampInt(cfg.followup?.maxTurns, 10, 0, 200) },
+    followup: { maxRounds: clampInt(cfg.followup?.maxRounds, BOUNDS.followup.maxRounds), maxTurns: clampInt(cfg.followup?.maxTurns, BOUNDS.followup.maxTurns) },
     legacyNoticeDismissed: cfg.legacyNoticeDismissed === true,
-    trigger: { repeatThreshold: clampInt(cfg.trigger?.repeatThreshold, 3, 2, 10) },
+    trigger: { repeatThreshold: clampInt(cfg.trigger?.repeatThreshold, BOUNDS.trigger.repeatThreshold) },
     limits: {
-      defaultTimeoutMs: clampInt(cfg.limits?.defaultTimeoutMs, 300000, 1000, 600000),
-      transcriptMaxChars: clampInt(cfg.limits?.transcriptMaxChars, 120000, 2000, 400000),
-      perEntryMaxChars: clampInt(cfg.limits?.perEntryMaxChars, 4000, 200, 20000),
+      defaultTimeoutMs: clampInt(cfg.limits?.defaultTimeoutMs, BOUNDS.limits.defaultTimeoutMs),
+      transcriptMaxChars: clampInt(cfg.limits?.transcriptMaxChars, BOUNDS.limits.transcriptMaxChars),
+      perEntryMaxChars: clampInt(cfg.limits?.perEntryMaxChars, BOUNDS.limits.perEntryMaxChars),
     },
   };
 }

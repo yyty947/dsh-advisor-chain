@@ -12,7 +12,7 @@ import { startAdvisor, type Refusal } from "./advisor/start";
 import { beginFollowUp, finishFollowUp } from "./advisor/followup";
 import { classifySubagentError, settleOutcome, waitWithTimeout, type AdvisorOutcome } from "./advisor/result";
 import { noopLogger, type HostServices, type Logger } from "./advisor/types";
-import { detectLanguage, resolveLanguage, t, type HostKey, type Lang } from "./i18n";
+import { detectLanguage, joinList, resolveLanguage, t, type HostKey, type Lang } from "./i18n";
 
 export const TOOL_NAME = "second_opinion";
 
@@ -137,12 +137,12 @@ function receipt(value: ToolValue, lang: Lang): string {
  *  Language follows the advice's own text (the canonical value carries no locale and render has no config access). */
 function textOfAdvice(value: ToolValue): string {
   const lang: Lang = detectLanguage(value.advice) ?? "zh";
-  const notes = value.notes.length ? `\n\n${t(lang, "tool.notes", { notes: value.notes.join(lang === "zh" ? "；" : "; ") })}` : "";
+  const notes = value.notes.length ? `\n\n${t(lang, "tool.notes", { notes: joinList(lang, value.notes) })}` : "";
   const dualIds = value.opinions?.map((o) => o.consultId).filter(Boolean) ?? [];
   const hint = value.consultId
     ? value.dual
       ? dualIds.length
-        ? t(lang, "tool.hintDual", { ids: dualIds.map((id, i) => t(lang, "tool.hintDualId", { n: i + 1, id })).join(lang === "zh" ? "；" : "; ") })
+        ? t(lang, "tool.hintDual", { ids: joinList(lang, dualIds.map((id, i) => t(lang, "tool.hintDualId", { n: i + 1, id }))) })
         : ""
       : t(lang, "tool.hintFollowUp", { id: value.consultId })
     : "";
@@ -443,7 +443,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
             return {
               ...fail(
                 t(prompt.lang, "tool.dualAllFailed", {
-                  attempts: attempts.filter((a) => !a.ok).map((a) => t(prompt.lang, "tool.attemptFailed", { label: a.label, reason: a.reason })).join(prompt.lang === "zh" ? "；" : "; "),
+                  attempts: joinList(prompt.lang, attempts.filter((a) => !a.ok).map((a) => t(prompt.lang, "tool.attemptFailed", { label: a.label, reason: a.reason }))),
                   tail: hardStop && isRefusal(hardStop) ? hardStop.message : t(prompt.lang, "tool.dualProceed"),
                 }),
               ),
@@ -498,7 +498,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
         return {
           ...fail(
             t(prompt.lang, "tool.chainFailed", {
-              attempts: attempts.map((a) => t(prompt.lang, "tool.attemptFailed", { label: a.label, reason: a.reason ?? "" })).join(prompt.lang === "zh" ? "；" : "; "),
+              attempts: joinList(prompt.lang, attempts.map((a) => t(prompt.lang, "tool.attemptFailed", { label: a.label, reason: a.reason ?? "" }))),
             }),
           ),
           consultId: "",

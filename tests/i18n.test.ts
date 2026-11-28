@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { detectLanguage, detectLanguageStrongly, HOST_MESSAGES, resolveLanguage, t, type Lang } from "../src/i18n";
+import { CLIENT_DICTIONARIES } from "../src/client/i18n";
+
+describe("client dictionaries", () => {
+  it("zh and en carry the same key set (the only guard against drift between the two browser dictionaries)", () => {
+    const zh = Object.keys(CLIENT_DICTIONARIES.zh).sort();
+    const en = Object.keys(CLIENT_DICTIONARIES.en).sort();
+    expect(en).toEqual(zh);
+    for (const [key, template] of Object.entries(CLIENT_DICTIONARIES.en)) {
+      const names = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+      expect(names(template), key).toEqual(names(CLIENT_DICTIONARIES.zh[key as keyof typeof CLIENT_DICTIONARIES.zh]));
+    }
+  });
+});
 
 describe("host dictionaries", () => {
   const langs = Object.keys(HOST_MESSAGES) as Lang[];

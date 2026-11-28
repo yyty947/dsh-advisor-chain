@@ -194,9 +194,19 @@ function renderBlocks(
 ): string {
   if (!Array.isArray(blocks)) return "";
   const parts: string[] = [];
+  // The per-entry cap is for the whole message: later blocks draw on what
+  // earlier ones left, so a many-block message cannot exceed it by summing.
+  let remaining = perEntryMaxChars;
   for (const block of blocks) {
-    const rendered = blockToText(block, perEntryMaxChars, excludedCallIds, excludeToolName, clipped, lang);
-    if (rendered !== null && rendered !== "") parts.push(rendered);
+    if (remaining <= 0) {
+      clipped.count += 1;
+      continue;
+    }
+    const rendered = blockToText(block, remaining, excludedCallIds, excludeToolName, clipped, lang);
+    if (rendered !== null && rendered !== "") {
+      parts.push(rendered);
+      remaining = Math.max(0, remaining - rendered.length);
+    }
   }
   return parts.join("\n").trim();
 }

@@ -15,6 +15,7 @@ export interface SessionEventLike {
   type?: string;
   data?: {
     content?: Array<{ type?: string; text?: string }>;
+    source?: { kind?: string; form?: string; summary?: string };
     [key: string]: unknown;
   };
   [key: string]: unknown;
@@ -39,8 +40,17 @@ export function normalizeUserText(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
+/**
+ * Text of a real user message, or null. The host files its own context
+ * (time/runtime snapshots, skill catalogs, relayed agent messages) as
+ * `user/message` events too; those carry a non-`user` `source.kind` and must
+ * neither count as a question nor break a streak. Messages without a source
+ * (older logs) are treated as the user's.
+ */
 export function extractUserMessageText(event: SessionEventLike): string | null {
   if (event.type !== "user/message") return null;
+  const kind = event.data?.source?.kind;
+  if (kind !== undefined && kind !== "user") return null;
   const content = event.data?.content;
   if (!Array.isArray(content)) return null;
   const text = content
@@ -52,6 +62,8 @@ export function extractUserMessageText(event: SessionEventLike): string | null {
 }
 
 export class RepeatPressureTracker {
+  /** Streaks for the most recent sessions only; long-lived hosts must not accumulate one per child session. */
+  private static readonly MAX_SESSIONS = 64;
   private map = new Map<string, RepeatPressure & { key: string }>();
 
   handleEvent(sessionId: string, event: SessionEventLike): void {
@@ -62,10 +74,19 @@ export class RepeatPressureTracker {
     if (!key || ADVANCE_PHRASES.has(key)) return;
     const tracked = this.map.get(sessionId);
     if (!tracked || tracked.key !== key) {
+      // Most-recent-first eviction (re-insertion moves the session to the end).
+      this.map.delete(sessionId);
       this.map.set(sessionId, { key, text, count: 1 });
+      while (this.map.size > RepeatPressureTracker.MAX_SESSIONS) {
+        const oldest = this.map.keys().next().value;
+        if (oldest === undefined) break;
+        this.map.delete(oldest);
+      }
     } else {
       tracked.count += 1;
       tracked.text = text;
+      this.map.delete(sessionId);
+      this.map.set(sessionId, tracked);
     }
   }
 

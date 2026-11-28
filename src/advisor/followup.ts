@@ -136,17 +136,25 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
   if (liveAgent && (liveAgent.status !== "idle" || (observation && observation.turnEnds === 0 && !observation.ended))) {
     return { ok: false, kind: "other", message: t(lang, "followup.busy") };
   }
+  // A follow-up already in flight for this thread (delivered, turn not yet
+  // read) would otherwise be folded into the same turn as steering and both
+  // callers would read the same answer.
+  if (record.followUpInFlight) return { ok: false, kind: "other", message: t(lang, "followup.busy") };
+  const parentId = String(input.parent.id);
+  // Limits archive only from the thread's own session: a forked parent (which
+  // the host refuses anyway) must not close the shared thread.
+  const ownThread = record.parentSessionId === parentId;
   const round = facts.followUps + 1;
   if (round > input.maxRounds) {
     const message = t(lang, "followup.archivedRounds", { max: input.maxRounds });
-    registry.archive(childId, message);
+    if (ownThread) registry.archive(childId, message);
     return { ok: false, kind: "other", message };
   }
   // Turn-based archiving: once the main conversation has moved on, the thread's
   // context is stale. Only threads created in this host run know their
   // starting turn; older ones are governed by the rounds limit alone.
-  if (input.maxTurns > 0 && record.parentTurn !== undefined) {
-    const elapsed = (registry.events?.turnsOf(String(input.parent.id)) ?? record.parentTurn) - record.parentTurn;
+  if (input.maxTurns > 0 && record.parentTurn !== undefined && ownThread) {
+    const elapsed = (registry.events?.turnsOf(parentId) ?? record.parentTurn) - record.parentTurn;
     if (elapsed > input.maxTurns) {
       const message = t(lang, "followup.archivedTurns", { elapsed, max: input.maxTurns });
       registry.archive(childId, message);
@@ -158,6 +166,7 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
       ? { minEpoch: record.epoch, minTurnEnds: observation.turnEnds + 1 }
       : { minEpoch: record.epoch + 1, minTurnEnds: 1 };
 
+  record.followUpInFlight = true;
   try {
     await host.subagents.sendMessage(
       input.parent,
@@ -166,6 +175,7 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
       { signal: input.signal },
     );
   } catch (error) {
+    record.followUpInFlight = false;
     const classified = classifySubagentError(error);
     if (classified.code === "UNAUTHORIZED") return { ok: false, kind: "authorization", message: t(lang, "followup.otherTree") };
     return { ok: false, kind: classified.kind, message: t(lang, "followup.sendFailed", { message: classified.message }) };
@@ -175,6 +185,24 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
 
 /** Wait for the follow-up turn under the timeout rule and read the child's answer. */
 export async function finishFollowUp(
+  host: HostServices,
+  registry: AdvisorRegistry,
+  begin: Extract<FollowupBegin, { ok: true }>,
+  policy: TimeoutPolicy,
+  parent: Agent,
+  signal: AbortSignal,
+): Promise<AdvisorOutcome> {
+  // Whatever happens (answer, timeout, abort, thrown error), the thread's
+  // in-flight mark is released so it can be followed up again.
+  try {
+    return await finishFollowUpRound(host, registry, begin, policy, parent, signal);
+  } finally {
+    const record = registry.get(begin.childId);
+    if (record) record.followUpInFlight = false;
+  }
+}
+
+async function finishFollowUpRound(
   host: HostServices,
   registry: AdvisorRegistry,
   begin: Extract<FollowupBegin, { ok: true }>,

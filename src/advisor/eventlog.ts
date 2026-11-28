@@ -58,6 +58,8 @@ export class SessionEventLog {
       const oldest = this.sessions.keys().next().value;
       if (oldest === undefined) break;
       this.sessions.delete(oldest);
+      // Turn counters go with the session they describe.
+      this.turns.delete(oldest);
     }
   }
 

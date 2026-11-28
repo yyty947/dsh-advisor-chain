@@ -190,7 +190,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
       },
       dual_opinions: {
         type: "boolean",
-        description: "Optional. true consults the first two advisors of the chain in parallel (blind to each other; with a single model, two independent samples) and returns two independent opinions; cannot be followed up.",
+        description: "Optional. true consults the first two advisors of the chain in parallel (blind to each other; with a single model, two independent samples) and returns two independent opinions, each with its own consult_id so either advisor can be followed up.",
       },
     },
     output: {
@@ -455,10 +455,12 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           }
           const failedNote = okCount < attempts.length ? t(prompt.lang, "tool.dualPartialNote") : "";
           const firstChild = results.filter(isRun).find((r) => r.ok)?.childId ?? "";
-          // Dual children are not follow-up-able; remember that on each record.
-          for (const r of results.filter(isRun)) {
-            if (r.ok) deps.registry.record({ childId: r.childId, parentSessionId: String(parent.id), consultId: r.childId, label: ADVISOR_LABEL_PREFIX + "dual", provider: "", model: "", parentTurn: deps.registry.events?.turnsOf(String(parent.id)) });
-          }
+          // Each half is a normal thread of its own: record its model (so a
+          // follow-up can re-check the allowlist) and the parent turn.
+          const parentTurn = deps.registry.events?.turnsOf(String(parent.id));
+          results.forEach((r, i) => {
+            if (isRun(r) && r.ok) deps.registry.record({ childId: r.childId, parentSessionId: String(parent.id), consultId: r.childId, label: ADVISOR_LABEL_PREFIX + "dual", provider: pair[i].provider, model: pair[i].model, dual: true, parentTurn });
+          });
           return { advice: sections.join("\n\n———\n\n") + failedNote, model: models.join(" + "), consultId: firstChild, dual: true, truncated: anyTruncated, attempts, notes, parentSessionId: String(parent.id), opinions, mode, ...(prompt.transcript ? { transcript: prompt.transcript } : {}), ...(usage ? { usage } : {}) };
         }
 

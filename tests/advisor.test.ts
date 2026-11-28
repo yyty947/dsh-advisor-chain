@@ -6,7 +6,7 @@ import { ADVISOR_LABEL_PREFIX, AdvisorRegistry } from "../src/advisor/identify";
 import { ADVISOR_PRESET_ID } from "../src/advisor/preset";
 import { SessionEventLog } from "../src/advisor/eventlog";
 import { attachObservation, emptyUsage, type ChildObservation } from "../src/advisor/observe";
-import { beginFollowUp, threadFactsFromEvents } from "../src/advisor/followup";
+import { beginFollowUp, finishFollowUp, threadFactsFromEvents } from "../src/advisor/followup";
 import { buildAdvisorPrompt } from "../src/advisor/preamble";
 import { assertRouteAllowed, parentRouteOf, resolveEntryOptions, startAdvisor } from "../src/advisor/start";
 import { classifySubagentError, describeFailures, settleOutcome, waitWithTimeout, type AbortReason } from "../src/advisor/result";
@@ -503,6 +503,8 @@ describe("follow-up validation", () => {
     expect(host.subagents.sendMessage).toHaveBeenCalledTimes(1);
 
     host.subagents.sendMessage = vi.fn(async () => { throw new SubagentError("outside tree", "UNAUTHORIZED"); });
+    // The first round is over (its turn was read); otherwise the in-flight guard would answer first.
+    registry.get("child-1")!.followUpInFlight = false;
     const r2 = await beginFollowUp(host, registry, { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.message).toContain("另一个会话");
@@ -570,6 +572,65 @@ describe("follow-up validation", () => {
     expect(r).toMatchObject({ ok: false, kind: "authorization" });
     if (!r.ok) expect(r.message).toContain("授权");
     expect(host.subagents.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second follow-up on the same thread while the first is still in flight", async () => {
+    const host = fakeHost();
+    let release: ((id: string) => void) | undefined;
+    host.subagents.sendMessage = vi.fn(() => new Promise<string>((resolve) => { release = resolve; })) as never; // delivers only when released
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1) } }));
+    registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+    const input = { parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 };
+    // The first follow-up is delivered (not yet awaited by its caller) when the second one arrives.
+    const firstCall = beginFollowUp(host, registry, input);
+    const second = await beginFollowUp(host, registry, { ...input, followUp: "and now?" });
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.message).toContain("仍在回答");
+    expect(host.subagents.sendMessage).toHaveBeenCalledTimes(1);
+    release!("mid");
+    const first = await firstCall;
+    expect(first).toMatchObject({ ok: true, round: 1 });
+    // The in-flight mark is released on every exit of the round (here: an already-aborted wait), so the thread is usable again.
+    const aborted = new AbortController();
+    aborted.abort();
+    await finishFollowUp(host, registry, first as Extract<typeof first, { ok: true }>, { timeoutMs: 50 }, parent(), aborted.signal).catch(() => {});
+    expect(registry.get("child-1")?.followUpInFlight).toBeFalsy();
+  });
+
+  it("does not let a forked parent archive the shared thread when it hits a limit", async () => {
+    const host = fakeHost();
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 9) } }));
+    registry.record({ childId: "child-1", parentSessionId: "original-session", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+    // The fork's agent has a different session id; it would be refused by the host anyway.
+    const forked = { ...parent(), id: "forked-session" } as typeof parent extends () => infer T ? T : never;
+    const r = await beginFollowUp(host, registry, { parent: forked, signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
+    expect(r.ok).toBe(false);
+    expect(registry.archivedReason("child-1")).toBeUndefined();
+    expect(host.subagents.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("AdvisorRegistry.record", () => {
+  it("fills parentTurn into a record that the subagent/start listener created first", () => {
+    const host = fakeHost();
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    // onStart runs inside startActivation, before start.ts can pass the parent turn.
+    registry.record({ childId: "c1", parentSessionId: "p", consultId: "", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "", model: "" });
+    const merged = registry.record({ childId: "c1", parentSessionId: "p", consultId: "c1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m", parentTurn: 5 });
+    expect(merged.parentTurn).toBe(5);
+    // A later record() call without parentTurn must not erase it.
+    expect(registry.record({ childId: "c1", parentSessionId: "p", consultId: "c1", label: "l", provider: "p", model: "m" }).parentTurn).toBe(5);
+  });
+
+  it("rejects turn waiters of an evicted record instead of leaving them pending forever", async () => {
+    const host = fakeHost();
+    const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+    for (let i = 0; i < 64; i++) registry.record({ childId: `c${i}`, parentSessionId: "p", consultId: "", label: "l", provider: "", model: "" });
+    const waiting = registry.waitForTurnEnd("c0", { minEpoch: 0, minTurnEnds: 1 });
+    registry.record({ childId: "overflow", parentSessionId: "p", consultId: "", label: "l", provider: "", model: "" }); // evicts c0
+    await expect(waiting).rejects.toThrow(/evicted|archived|no longer/);
   });
 });
 

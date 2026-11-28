@@ -36,7 +36,7 @@ describe("buildSectionText", () => {
     expect(text).toContain("调用判据");
     expect(text).toContain("不要机械调用");
     expect(text).toContain("合并为一次咨询");
-    expect(text).toContain("先验证再决定");
+    expect(text).toContain("先自己查证");
     // codex-advisor protocol artifacts must not appear
     expect(text).not.toContain("ask_advisors");
     expect(text).not.toContain("CODEX_ADVISOR");
@@ -114,5 +114,21 @@ describe("setting changes the model must see", () => {
     const many = buildSectionText(base, undefined, 3, "zh", ["a", "b", "c", "d"]);
     expect(many).not.toContain("【设置已变更】a（");
     expect(many.match(/【设置已变更】/g)?.length).toBe(3);
+  });
+});
+
+describe("advisor-opinion handling rule", () => {
+  it("spells out the three tiers: silent absorption, self-adjudication with a one-line trace, escalation criteria in plain words", () => {
+    const zh = buildSectionText(base, undefined, 3, "zh");
+    expect(zh).toContain("直接融入方案，不必专门说明");
+    expect(zh).toContain("先自己查证");
+    expect(zh).toContain("用一句话写明分歧点");
+    expect(zh).toContain("取决于用户的偏好或优先级");
+    expect(zh).toContain("避开术语");
+    expect(zh).toContain("ask_user_question");
+    const en = buildSectionText(base, undefined, 3, "en");
+    expect(en).toContain("fold it into the plan silently");
+    expect(en).toContain("overrule the advisor");
+    expect(en).toContain("expensive and irreversible");
   });
 });

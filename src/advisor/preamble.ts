@@ -1,10 +1,16 @@
 import { t, type Lang } from "../i18n";
+import { threadStamp } from "./compat";
 
 /**
  * The advisor's task prompt. The fixed preamble frames the situation — the
  * child inherits the main agent's composition (system prompt, tools, the
  * host's delegation note that says "answer the human user"), so the preamble
  * has to override all of that explicitly, every time.
+ *
+ * With the lean composition the child has no second_opinion / send_message /
+ * subagent tools at all, so the preamble does not mention them (advisors
+ * reported those sentences as noise); the one-line guard that remains also
+ * covers the rare case of a last-moment fallback to the inherited composition.
  */
 export interface AdvisorPromptInput {
   mode: "inherited" | "standalone";
@@ -17,19 +23,17 @@ export interface AdvisorPromptInput {
   transcriptText?: string;
   transcriptDropped?: number;
   transcriptClipped?: number;
-  /** What the transcript left out on purpose (harness noise, earlier consultations), already phrased for the advisor. */
+  /** What the transcript left out on purpose, already phrased for the advisor. */
   transcriptOmitted?: string;
+  /** Tools the advisor child will have: `lean` (read-only preset) or `inherit` (the main agent's set). */
+  composition?: "lean" | "inherit";
 }
 
 export function buildAdvisorPrompt(input: AdvisorPromptInput): string {
   const { lang } = input;
   const persona = input.advisorPrompt.trim() || t(lang, "persona.default");
-  const sections: string[] = [
-    t(lang, "preamble.who"),
-    t(lang, "preamble.inherited"),
-    t(lang, "preamble.readonly"),
-    `${t(lang, "preamble.requirements")}${persona}`,
-  ];
+  const inherited = input.composition === "lean" ? t(lang, "preamble.inheritedLean") : t(lang, "preamble.inherited");
+  const sections: string[] = [threadStamp(lang), t(lang, "preamble.who"), inherited, t(lang, "preamble.readonly"), `${t(lang, "preamble.requirements")}${persona}`];
   if (input.mode === "standalone") {
     sections.push(`${t(lang, "preamble.standalone")}${t(lang, "persona.blind")}`);
   } else {

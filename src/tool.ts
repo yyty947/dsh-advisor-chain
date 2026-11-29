@@ -6,7 +6,7 @@ import { buildTranscript, type TranscriptMessageLike } from "./transcript";
 import type { AdvisorConfig, ChainEntry } from "./config";
 import { entryName } from "./chain";
 import { ADVISOR_LABEL_PREFIX, type AdvisorRegistry } from "./advisor/identify";
-import { ADVISOR_PRESET_ID } from "./advisor/preset";
+import { ADVISOR_PRESET_ID, checkAdvisorPreset, type PresetRegistryLike } from "./advisor/preset";
 import { buildAdvisorPrompt } from "./advisor/preamble";
 import { startAdvisor, type Refusal } from "./advisor/start";
 import { beginFollowUp, finishFollowUp } from "./advisor/followup";
@@ -174,7 +174,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
       },
       context: {
         type: "string",
-        description: "Optional. Information the conversation record does not hold: your private intent, unstated constraints, earlier points the transcript omitted. In blind-review mode state the goal, constraints, what was tried and the relevant file paths.",
+        description: "Optional. Information the conversation record does not hold: your private intent, unstated constraints, earlier points the transcript omitted. In blind-review mode state the goal, constraints, what was tried and the relevant file paths. For a large task, also give the output shape you want (item count or length, conclusions first) and the facts the advisor would otherwise have to dig for (which files matter, key data structures, host facts) — that is what saves it the most time.",
       },
       mode: {
         type: "string",
@@ -350,7 +350,11 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
       const question = args.question.trim();
       const mode: "inherited" | "standalone" = args.mode === "standalone" ? "standalone" : args.mode === "inherited" ? "inherited" : cfg.contextMode;
       const notes: string[] = [];
-      const prompt = buildPrompt(deps, parent, cfg, mode, question, args.context);
+      // Resolve the composition before building the prompt, so the preamble
+      // matches the tools the child will actually have (lean children have no
+      // second_opinion / messaging tools, so the preamble does not mention them).
+      const leanOk = cfg.advisorComposition === "lean" && (await checkAdvisorPreset(deps.host.optional<PresetRegistryLike>("agentPresets"), (m) => log(m))).ok;
+      const prompt = buildPrompt(deps, parent, cfg, mode, question, args.context, leanOk ? "lean" : "inherit");
       const live: SubagentActivation[] = [];
       /** An attempt's outcome plus the child that produced it; `consult_id` is the child's session id so follow-ups can find the thread. */
       type RunResult = (AdvisorOutcome & { childId: string; usage?: UsageRecord }) | Refusal;
@@ -365,7 +369,7 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           promptText,
           mode,
           lang,
-          ...(cfg.advisorComposition === "lean" ? { preset: ADVISOR_PRESET_ID } : {}),
+          ...(leanOk ? { preset: ADVISOR_PRESET_ID } : {}),
         });
         if (!started.ok) return started;
         live.push(started.activation);
@@ -537,10 +541,10 @@ interface BuiltPrompt {
  *  mode) the user's latest message, then assemble the advisor prompt. The
  *  transcript's composition goes to the receipt rather than the notes, so the
  *  main model learns what the advisor could see without reading a second copy. */
-function buildPrompt(deps: AdvisorDeps, parent: Agent, cfg: AdvisorConfig, mode: "inherited" | "standalone", question: string, context: string | undefined): BuiltPrompt {
+function buildPrompt(deps: AdvisorDeps, parent: Agent, cfg: AdvisorConfig, mode: "inherited" | "standalone", question: string, context: string | undefined, composition: "lean" | "inherit" = "inherit"): BuiltPrompt {
   if (mode === "standalone") {
     const lang = resolveLanguage(`${question}\n${context ?? ""}`);
-    return { lang, text: buildAdvisorPrompt({ mode, lang, advisorPrompt: cfg.advisorPrompt, question, context }) };
+    return { lang, text: buildAdvisorPrompt({ mode, lang, composition, advisorPrompt: cfg.advisorPrompt, question, context }) };
   }
   let history: TranscriptMessageLike[] = [];
   try {
@@ -567,6 +571,7 @@ function buildPrompt(deps: AdvisorDeps, parent: Agent, cfg: AdvisorConfig, mode:
     text: buildAdvisorPrompt({
       mode,
       lang,
+      composition,
       advisorPrompt: cfg.advisorPrompt,
       question,
       context,

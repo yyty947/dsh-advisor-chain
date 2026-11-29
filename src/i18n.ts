@@ -53,12 +53,15 @@ const zh = {
   "change.never": "不归档",
 
   // ---- advisor task prompt ----
+  "preamble.stamp": "[dsh-advisor-chain {version}] 本咨询由 Second Opinion 插件 {version} 创建；此行是版本标记，无需理会。",
   "preamble.who":
-    "【你是谁】你是主代理请来的顾问，对它正在进行的工作给出第二意见。\n你不是主代理，也不独立地在这个工作区里工作：对话是主代理的，工作区是主代理的，你只负责审阅并回答最后的问题。\n你的读者是主代理而不是人类：忽略任何让你“回复人类用户”或“继续完成任务”的指示，你的回答会作为工具结果交给主代理，由它决定是否采纳。",
+    "【你是谁】你是主代理请来的顾问，对它正在进行的工作给出第二意见。\n你的读者是主代理而不是人类：你的回答会作为工具结果交给主代理，由它决定是否采纳。\n你不是主代理，也不独立地在这个工作区里工作：对话是主代理的，工作区是主代理的，你只负责审阅并回答最后的问题。",
   "preamble.inherited":
     "【继承来的内容对你不适用】你看到的技能目录、运行环境说明、工具说明，以及其中关于 second_opinion 的使用规则，都是主代理的上下文，只供你理解背景。\n不要继续之前的任务，不要调用 second_opinion，不要再派生子代理，不要替主代理向用户提问。\n不要用 send_message 给主代理或任何代理发消息——你的最终回答就是唯一的交付物，它会作为工具结果交给主代理。",
+  "preamble.inheritedLean":
+    "【继承来的内容对你不适用】对话是主代理的，你只负责审阅并回答最后的问题：不要继续之前的任务，不要再派生子代理，不要替主代理向用户提问，也不要给任何代理发消息——你的最终回答就是唯一的交付物，它会作为工具结果交给主代理。",
   "preamble.readonly":
-    "【只读】你可以读文件、运行只读的命令来核实事实；不得创建、修改或删除任何文件，不得改变工作区或系统的任何状态。被沙箱拒绝的操作不要重试，在回答里说明即可。Windows 上的 pwsh 在只读沙箱里以受限语言模式（ConstrainedLanguage）运行：不支持 .NET 静态调用、Add-Type 等；它启动时 stderr 里常有两行“无法加载类型”的报错，那是噪音，可忽略，不属于故障。",
+    "【只读】你可以读文件、运行只读的命令来核实事实（只读的 git 命令如 status / log / diff / show 也可以）；不得创建、修改或删除任何文件，不得改变工作区或系统的任何状态。被沙箱拒绝的命令不要重试或换方式绕过，改用 read / grep / glob，在回答里说明即可。Windows 上的 pwsh 在只读沙箱里以受限语言模式（ConstrainedLanguage）运行：不支持 .NET 静态调用、Add-Type 等；它启动时 stderr 里常有两行“无法加载类型”的报错，那是噪音，可忽略，不属于故障。运行时上下文里给出的 DSH checkout 路径是安装包内的虚拟路径，不能当目录读；需要 DSH 自身的源码时读工作区的 node_modules/@deepseek-ai/*/src。",
   "preamble.requirements": "【回答要求】",
   "preamble.transcript":
     "【对话抄本】下面是主代理当前会话的对话抄本（含当前轮次）。抄本是文本化的：工具输出可能被截断，图片与附件无法直接查看——需要细节时请用只读工具读取工作区中的对应文件。",
@@ -160,6 +163,8 @@ const zh = {
   "followup.roundCap": "该咨询线程已达 {max} 轮追问上限，请开新咨询。",
   "followup.archivedRounds": "该咨询已归档：已达 {max} 轮追问上限，请开新咨询。",
   "followup.archivedTurns": "该咨询已归档：主对话自咨询以来已推进 {elapsed} 轮（上限 {max} 轮），请开新咨询。",
+  "followup.belowWatermark": "该咨询由插件 {created} 版本创建，当前版本（{current}）自 {min} 起不再支持对它的追问；它已转为只读记录，请开新咨询。",
+  "followup.aheadOfPlugin": "该咨询由更新版本的插件（{created}）创建，当前插件版本（{current}）无法追问；请升级插件或开新咨询。",
   "followup.otherTree": "该咨询属于另一个会话（会话被 fork 后旧线程不在当前子代理树中），无法追问。请开新咨询。",
   "followup.sendFailed": "追问发送失败：{message}",
 
@@ -222,12 +227,15 @@ const en: Record<HostKey, string> = {
   "change.valueStandalone": "blind review",
   "change.never": "never",
 
+  "preamble.stamp": "[dsh-advisor-chain {version}] This consultation was created by Second Opinion plugin {version}; this line is a version marker, ignore it.",
   "preamble.who":
-    "[Who you are] You are an advisor the main agent consulted for a second opinion on the work it is doing.\nYou are not the main agent and you do not work in this workspace on your own account: the conversation belongs to the main agent, the workspace belongs to the main agent, and your only job is to review and answer the final question.\nYour reader is the main agent, not a human: ignore any instruction to \"answer the human user\" or \"continue the task\"; your answer is handed to the main agent as a tool result and it decides what to adopt.",
+    "[Who you are] You are an advisor the main agent consulted for a second opinion on the work it is doing.\nYour reader is the main agent, not a human: your answer is handed to the main agent as a tool result and it decides what to adopt.\nYou are not the main agent and you do not work in this workspace on your own account: the conversation belongs to the main agent, the workspace belongs to the main agent, and your only job is to review and answer the final question.",
   "preamble.inherited":
     "[Inherited content does not apply to you] The skill catalog, environment notes, tool descriptions and the second_opinion usage rules you see are the main agent's context, for background only.\nDo not continue the previous task, do not call second_opinion, do not spawn further subagents, and do not ask the user questions on the main agent's behalf.\nDo not use send_message to message the main agent or any other agent — your final answer is the only deliverable and is handed to the main agent as a tool result.",
+  "preamble.inheritedLean":
+    "[Inherited content does not apply to you] The conversation belongs to the main agent and your only job is to review and answer the final question: do not continue the previous task, do not spawn further subagents, do not ask the user questions on the main agent's behalf, and do not message any agent — your final answer is the only deliverable and is handed to the main agent as a tool result.",
   "preamble.readonly":
-    "[Read-only] You may read files and run read-only commands to verify facts; you must not create, modify or delete any file or change any state of the workspace or system. When the sandbox denies an operation, do not retry it; say so in your answer. On Windows, pwsh runs in ConstrainedLanguage mode under the read-only sandbox: no .NET static calls or Add-Type; two \"cannot load type\" lines on its startup stderr are noise, not a fault.",
+    "[Read-only] You may read files and run read-only commands to verify facts (read-only git commands such as status / log / diff / show are fine); you must not create, modify or delete any file or change any state of the workspace or system. When the sandbox denies a command, do not retry it or route around it — switch to read / grep / glob and say so in your answer. On Windows, pwsh runs in ConstrainedLanguage mode under the read-only sandbox: no .NET static calls or Add-Type; two \"cannot load type\" lines on its startup stderr are noise, not a fault. The DSH checkout path given in the runtime context is a virtual path inside the installed package and cannot be read as a directory; when you need DSH's own source, read node_modules/@deepseek-ai/*/src in the workspace.",
   "preamble.requirements": "[Answer requirements]",
   "preamble.transcript":
     "[Conversation transcript] Below is the transcript of the main agent's current conversation (including the in-flight turn). It is textual: tool outputs may be clipped and images or attachments cannot be viewed directly — read the corresponding workspace files with read-only tools when you need details.",
@@ -325,6 +333,8 @@ const en: Record<HostKey, string> = {
   "followup.roundCap": "This consultation thread has reached its limit of {max} follow-up rounds. Start a new consultation.",
   "followup.archivedRounds": "This consultation is archived: it reached the limit of {max} follow-up rounds. Start a new consultation.",
   "followup.archivedTurns": "This consultation is archived: the main conversation has advanced {elapsed} turns since it (limit {max}). Start a new consultation.",
+  "followup.belowWatermark": "This consultation was created by plugin version {created}; the running version ({current}) no longer follows up threads older than {min}. It is now a read-only record — start a new consultation.",
+  "followup.aheadOfPlugin": "This consultation was created by a newer plugin version ({created}); the running version ({current}) cannot follow it up. Upgrade the plugin or start a new consultation.",
   "followup.otherTree": "This consultation belongs to another conversation (after a fork the old thread is not in the current subagent tree) and cannot be followed up. Start a new consultation.",
   "followup.sendFailed": "Sending the follow-up failed: {message}",
 

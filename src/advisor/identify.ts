@@ -159,6 +159,11 @@ export class AdvisorRegistry {
     return this.host.agents.get(childId as never) !== undefined;
   }
 
+  /** Write a line through the registry's diagnostic logger (host log ring/file). */
+  note(message: string): void {
+    this.log(message);
+  }
+
   /** Archive a thread: remember why, release its observation and waiters; the durable child log stays. */
   archive(childId: string, reason: string): void {
     const record = this.records.get(childId);

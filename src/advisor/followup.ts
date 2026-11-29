@@ -2,6 +2,7 @@ import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { SessionEvent, SessionId } from "@deepseek-ai/dsh-session";
 import { finalAssistantOutput, foldSubagentDescriptor } from "@deepseek-ai/dsh-subagent";
 import { ADVISOR_LABEL_PREFIX, type AdvisorRegistry } from "./identify";
+import { createdWithFromEvents, threadPolicy } from "./compat";
 import type { SessionEventLog } from "./eventlog";
 import { contentText, emptyUsage, type ChildObservation } from "./observe";
 import { buildFollowUpMessage } from "./preamble";
@@ -18,6 +19,8 @@ export interface ThreadFacts {
   model?: string;
   /** Follow-up rounds already answered (the initial prompt is not one). */
   followUps: number;
+  /** Plugin version that created the thread (stamp in the first message); undefined when unstamped. */
+  createdWith?: string;
 }
 
 type EventLike = { type?: string; data?: unknown };
@@ -39,6 +42,7 @@ export function threadFactsFromEvents(events: readonly EventLike[]): ThreadFacts
     provider: "agentProvider" in descriptor ? descriptor.agentProvider : undefined,
     model: "agentModel" in descriptor ? descriptor.agentModel : undefined,
     followUps: Math.max(0, userMessages - 1),
+    createdWith: createdWithFromEvents(events as readonly { type?: string; data?: Record<string, unknown> }[]),
   };
 }
 
@@ -119,6 +123,22 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
   }
   // Lifecycle: an archived thread stays closed, whichever limit archived it.
   if (record.archived) return { ok: false, kind: "other", message: record.archived };
+  // Compatibility watermark: a thread created by a plugin version this one
+  // no longer follows up is archived (read-only record) with a clear reason;
+  // a thread from a NEWER version means the plugin was downgraded.
+  const policy = threadPolicy(facts.createdWith);
+  if (!policy.ok) {
+    const message =
+      policy.reason === "below"
+        ? t(lang, "followup.belowWatermark", { created: policy.createdWith, current: policy.current, min: policy.min })
+        : t(lang, "followup.aheadOfPlugin", { created: policy.createdWith, current: policy.current });
+    if (policy.reason === "below") {
+      registry.archive(childId, message);
+    } else {
+      registry.note(`advisor: thread ${childId} was created by plugin ${policy.createdWith}, newer than the running ${policy.current}; follow-up refused`);
+    }
+    return { ok: false, kind: "other", message };
+  }
   // The thread keeps the model it was created with; that model must still be
   // allowed for subagents, or the host would refuse the resume with a
   // misleading error. (Settings may have changed since the consultation.)

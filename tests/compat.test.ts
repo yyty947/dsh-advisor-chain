@@ -27,8 +27,11 @@ describe("thread compatibility watermark", () => {
       relay("【追问 1】…"),
     ];
     expect(createdWithFromEvents(events as never)).toBe("0.5.1");
+    // The form the host actually stores: a relay prefix line, then our stamp (verified against a real child log).
+    expect(createdWithFromEvents([relay("Agent lead sent a message: \n[dsh-advisor-chain 0.5.1] 本咨询由 …\n\n【你是谁】…")] as never)).toBe("0.5.1");
     // Unstamped (older) threads: the first message has no marker.
     expect(createdWithFromEvents([relay("【你是谁】…")])).toBeUndefined();
+    expect(createdWithFromEvents([relay("Agent lead sent a message: \n【你是谁】…")])).toBeUndefined();
     expect(createdWithFromEvents([])).toBeUndefined();
   });
 

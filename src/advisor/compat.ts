@@ -33,7 +33,9 @@ export const MIN_THREAD_VERSION = "0.5.1";
 /** What an unstamped thread (created before the mechanism) counts as. */
 export const UNSTAMPED_THREAD_VERSION = "0.5.1";
 
-const STAMP_RE = /^\s*\[dsh-advisor-chain (\d+)\.(\d+)\.(\d+)\]/;
+// The host stores a relayed agent message as "Agent <name> sent a message: \n<text>",
+// so the stamp sits on the first line AFTER an optional relay prefix.
+const STAMP_RE = /^\s*(?:Agent [^\n]{1,120}? sent a message:\s*)?\[dsh-advisor-chain (\d+)\.(\d+)\.(\d+)\]/;
 
 /** The first line of every advisor task prompt. */
 export function threadStamp(lang: "zh" | "en" = "zh", version: string = PLUGIN_VERSION): string {

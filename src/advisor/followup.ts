@@ -139,6 +139,7 @@ export async function beginFollowUp(host: HostServices, registry: AdvisorRegistr
     }
     return { ok: false, kind: "other", message };
   }
+  registry.note(`advisor: follow-up on thread ${childId} created by plugin ${policy.createdWith}${facts.createdWith ? "" : " (unstamped; pre-watermark thread)"}`);
   // The thread keeps the model it was created with; that model must still be
   // allowed for subagents, or the host would refuse the resume with a
   // misleading error. (Settings may have changed since the consultation.)

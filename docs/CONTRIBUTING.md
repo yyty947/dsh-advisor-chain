@@ -32,8 +32,9 @@
 ## 发布
 
 1. tests / typecheck / build 全绿；`node scripts/verify-peer-range.mjs` 全部 ok。
-2. CHANGELOG：「未发布」改成版本号 + 日期；README / DETAIL 同步。
-3. 合并到 `main`，打 tag `vX.Y.Z` 并推送。
-4. GitHub Release：正文用 CHANGELOG 对应段，附上 tgz。
-5. `npm publish <tgz> --access public`（需要 2FA，在维护者终端完成）。
-6. 发布后发现的 bug 走补丁号，从 `main` 开 `fix/` 分支。
+2. **线程兼容水位线**（`src/advisor/compat.ts` 的 `MIN_THREAD_VERSION`）：本版是否改动了追问所依赖的东西——追问消息格式、从子会话日志推导线程事实的方式、label 方案？没改 → 保持不动（默认）。改了 → 抬高到本版版本号，并在 CHANGELOG 顶部显著写明：「从该版本起不再兼容低于 x.x.x 版本创建的顾问，低于该版本的对话将自动转为只读」。
+3. CHANGELOG：「未发布」改成版本号 + 日期；README / DETAIL 同步。
+4. 合并到 `main`，打 tag `vX.Y.Z` 并推送。
+5. GitHub Release：正文用 CHANGELOG 对应段，附上 tgz。
+6. `npm publish <tgz> --access public`（需要 2FA，在维护者终端完成）。
+7. 发布后发现的 bug 走补丁号，从 `main` 开 `fix/` 分支。

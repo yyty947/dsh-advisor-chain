@@ -33,6 +33,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 - `snapshotEvents()` 已被宿主标 deprecated，目前可用；升级宿主时核对。
 - fork 不含当前轮且在本机 JSONL 后端复制父日志——不用 fork，用 spawn + 抄本。
 - 客户端 `apply` 里任何"便利性"注册（会话事件定义、图标 slot）都要包 try/catch：宿主注册表的校验错误（例如会话事件定义 `target` 与 `buildViewNode` 必须成对）若逃出 `apply`，整个插件都加载失败。
+- 顾问线程的兼容性由水位线显式管理（`src/advisor/compat.ts` 的 `MIN_THREAD_VERSION`，发版清单第 2 项）：改了追问消息格式 / 线程事实推导 / label 方案就必须抬高它并写 CHANGELOG 显著说明；没改就别动。它等于引入盖章的版本 0.5.1，无盖章的旧线程按 0.5.1 看待。
 
 ## 成本
 

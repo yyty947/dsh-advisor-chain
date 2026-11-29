@@ -599,6 +599,38 @@ describe("follow-up validation", () => {
     expect(host.subagents.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("archives a thread created below the compatibility watermark and refuses one from a newer plugin without closing it", async () => {
+    const stamped = (created: string) => [
+      { type: "subagent/descriptor", seq: 0, time: 0, data: { version: 3, mode: "continuable", provider: "spawn", label: `${ADVISOR_LABEL_PREFIX}x`, agentProvider: "p", agentModel: "m" } },
+      { type: "user/message", seq: 1, time: 0, data: { source: { kind: "agent-message", form: "relay" }, content: [{ type: "text", text: `[dsh-advisor-chain ${created}] 本咨询由插件 ${created} 创建\n\n【你是谁】…` }] } },
+    ];
+    const setup = (events: readonly unknown[]) => {
+      const host = fakeHost();
+      const registry = new AdvisorRegistry({ host, sandbox: sandboxFn(), descriptorOf: () => undefined });
+      host.agents.get = vi.fn(() => fakeAgent("child-1", { session: { snapshotEvents: () => events } }));
+      registry.record({ childId: "child-1", parentSessionId: "parent-1", consultId: "child-1", label: `${ADVISOR_LABEL_PREFIX}x`, provider: "p", model: "m" });
+      return { host, registry };
+    };
+    const input = () => ({ parent: parent(), signal: new AbortController().signal, consultId: "child-1", followUp: "why?", maxRounds: 8, maxTurns: 10 });
+
+    const below = setup(stamped("0.4.0"));
+    const r1 = await beginFollowUp(below.host, below.registry, input());
+    expect(r1.ok).toBe(false);
+    if (!r1.ok) expect(r1.message).toContain("0.4.0");
+    expect(below.registry.archivedReason("child-1")).toContain("只读");
+    expect(below.host.subagents.sendMessage).not.toHaveBeenCalled();
+
+    const ahead = setup(stamped("9.9.9")); // the plugin was downgraded below the thread's creator
+    const r2 = await beginFollowUp(ahead.host, ahead.registry, input());
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.message).toContain("升级插件");
+    expect(ahead.registry.archivedReason("child-1")).toBeUndefined(); // a downgrade must not close the thread for good
+    expect(ahead.host.subagents.sendMessage).not.toHaveBeenCalled();
+
+    const unstamped = setup(descriptorEvents(`${ADVISOR_LABEL_PREFIX}x`, 1)); // threads from before the mechanism keep working
+    expect(await beginFollowUp(unstamped.host, unstamped.registry, input())).toMatchObject({ ok: true });
+  });
+
   it("refuses a second follow-up on the same thread while the first is still in flight", async () => {
     const host = fakeHost();
     let release: ((id: string) => void) | undefined;
@@ -672,6 +704,20 @@ describe("advisor prompt", () => {
     expect(blind).toContain("你看不到主对话");
     expect(blind).toContain("盲审");
     expect(blind).not.toContain("【对话抄本】");
+    // Every task prompt opens with the creating plugin's version stamp (the thread-compatibility watermark reads it back).
+    expect(inherited.split("\n")[0]).toMatch(/^\[dsh-advisor-chain \d+\.\d+\.\d+\]/);
+  });
+
+  it("tailors the inherited-content guard to the tools the child will have", () => {
+    const lean = buildAdvisorPrompt({ mode: "standalone", lang: "zh", composition: "lean", advisorPrompt: "p", question: "q" });
+    const inherit = buildAdvisorPrompt({ mode: "standalone", lang: "zh", composition: "inherit", advisorPrompt: "p", question: "q" });
+    // Lean children have no second_opinion / messaging tools: the preamble does not mention them, but keeps the essential guard.
+    expect(lean).not.toContain("second_opinion");
+    expect(lean).toContain("不要再派生子代理");
+    expect(inherit).toContain("不要调用 second_opinion");
+    // The read-only section tells the advisor what to do when a command is denied and where DSH's own source lives.
+    expect(lean).toContain("不要重试或换方式绕过");
+    expect(lean).toContain("node_modules/@deepseek-ai/*/src");
   });
 });
 

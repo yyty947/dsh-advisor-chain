@@ -143,12 +143,16 @@ describe("waitWithTimeout", () => {
     const run = new Promise<string>((r) => (resolveRun = r));
     const p = waitWithTimeout({ run, observation, policy: { timeoutMs: 20 }, abort: (r) => { aborts.push(r); resolveRun("partial"); } });
     // Reasoning deltas (no answer text) keep arriving for 60 ms — three silence windows — then stop.
-    const ticker = setInterval(() => { obs.lastActivityAt = Date.now(); }, 10);
     const start = Date.now();
+    let lastFrameAt = start;
+    const ticker = setInterval(() => { lastFrameAt = Date.now(); obs.lastActivityAt = lastFrameAt; }, 10);
     setTimeout(() => clearInterval(ticker), 60);
     const { value, abortedBy } = await p;
     const elapsed = Date.now() - start;
-    expect(elapsed).toBeGreaterThanOrEqual(60 + 15);
+    // Never cut while frames kept coming, and only after a silence window past the LAST frame
+    // (timer drift makes the last tick land anywhere in the last interval, so no absolute bound).
+    expect(elapsed).toBeGreaterThanOrEqual(55);
+    expect(elapsed).toBeGreaterThanOrEqual(lastFrameAt - start + 20 - 5);
     expect(abortedBy).toBe("silent");
     expect(aborts).toEqual(["silent"]);
     expect(value).toBe("partial");

@@ -11,7 +11,7 @@
   ```
 
 - 日常命令：`pnpm test`（vitest）、`pnpm typecheck`、`pnpm build`（tsdown → `lib/index.mjs` + `lib/client.js`）。
-- `node_modules` 里的 `@deepseek-ai/*` 是 0.2.3-alpha.2 的 npm 包，带 `.d.ts` 和 `src/`，核对契约优先看它们；运行中宿主的 asar 内副本只能用支持 asar 的读取工具看。
+- `node_modules` 里的 `@deepseek-ai/*` 是 0.3.0-rc.2 的 npm 包，带 `.d.ts` 和 `src/`，核对契约优先看它们；运行中宿主的 asar 内副本只能用支持 asar 的读取工具看。升 DSH 依赖时：改 `package.json` 的版本与范围 → `pnpm install`（pnpm 会把太新的预发布包写进 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，旧版本的条目要删）→ 跑 `scripts/verify-peer-range.mjs`。
 
 ## 提交与分支
 

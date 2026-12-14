@@ -15,7 +15,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 
 ## 每次改动
 
-1. 核对宿主契约再写代码：`node_modules/@deepseek-ai/<pkg>/src/` 与 `lib/types/` 是当前宿主版本（0.2.3-alpha.2）的源码和类型；运行中宿主 asar 里的副本只能用支持 asar 的读取工具看。README 散文与真实结构可能不一致（例如 `finish` chunk 多包一层 `reason`），以源码为准。
+1. 核对宿主契约再写代码：`node_modules/@deepseek-ai/<pkg>/src/` 与 `lib/types/` 是当前宿主版本（0.3.0-rc.2）的源码和类型；运行中宿主 asar 里的副本只能用支持 asar 的读取工具看。README 散文与真实结构可能不一致（例如 `finish` chunk 多包一层 `reason`），以源码为准。我们很多宿主面是经本地接口 / `unknown` 访问的，**编译器抓不到宿主删掉的方法**——升级宿主时跑一遍 COMPATIBILITY.md 的静态核对与冒烟。
 2. 用 DSH 运行时的 node/pnpm（见 CONTRIBUTING），跑 `vitest run` + `tsc --noEmit`，全绿再提交；一个逻辑改动一个提交，conventional 前缀，英文。构建/安装链：typecheck 或测试红就**不构建、不安装**——安装命令必须等构建成功后再单独发出，不能和构建放在同一批工具调用里（会把上一轮的旧包/坏包装进 profile）。
 
 3. 用户可见文案：客户端走 `src/client/i18n.ts` 的字典（`t("key")`，zh/en 各一份、键集一致），宿主侧走 `src/i18n.ts`。界面语言跟随 DSH 的 locale，宿主侧文案按用户消息自动判断语言——插件不提供语言设置。工具的参数说明固定英文。
@@ -34,7 +34,10 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 - fork 不含当前轮且在本机 JSONL 后端复制父日志——不用 fork，用 spawn + 抄本。
 - 客户端 `apply` 里任何"便利性"注册（会话事件定义、图标 slot）都要包 try/catch：宿主注册表的校验错误（例如会话事件定义 `target` 与 `buildViewNode` 必须成对）若逃出 `apply`，整个插件都加载失败。
 - 顾问线程的兼容性由水位线显式管理（`src/advisor/compat.ts` 的 `MIN_THREAD_VERSION`，发版清单第 2 项）：改了追问消息格式 / 线程事实推导 / label 方案就必须抬高它并写 CHANGELOG 显著说明；没改就别动。它等于引入盖章的版本 0.5.1，无盖章的旧线程按 0.5.1 看待。
+- **代理自己作用域里注册的工具不受任何祖先层 `tools.restrict()` 约束**（0.3.0 起 Computer use 给每个代理加 `cua_run_code`）。可见性掩码只管成本；只读的硬保证是 preset 层的 `ctx.tools.guard()`（只能拒绝、按执行代理的作用域链评估）。动精简工具集时两处一起改：`LEAN_TOOL_NAMES` 与 `advisorToolGuard`。
+- 枚举全局工具用 `ctx.tools.getAll()`（`definitions()` 在 0.3.0 已移除）；root 未就绪会抛错，等 `tools/change` 重算。
+- pnpm 11 的设置只读 `pnpm-workspace.yaml`：`allowBuilds`（esbuild 的 postinstall）与 `minimumReleaseAgeExclude`（DSH 预发布包太新时由 pnpm 写入）。升 DSH 依赖时这个清单要跟着升，否则 `pnpm install` 失败。
 
 ## 成本
 
-顾问默认跑在精简 preset 上（`src/advisor/preset.ts`）：只有 read / read_image / grep / glob / pwsh(bash)，宿主级工具被 deny 名单挡住，技能目录不挂。实测同一问题的输入从 **48,887 降到 3,651 token**。任何会改顾问输入的改动都要用 `node scripts/measure-advisor-usage.mjs <子会话日志>` 量 before / after（子会话目录按子会话 id 命名，在 `~/.dsh/sessions/<工作区>/` 下）；preset 不可用时自动回退为继承，原因写在结果注记里——宿主不落日志，那是唯一可见的诊断通道。
+顾问默认跑在精简 preset 上（`src/advisor/preset.ts`）：只有 read / read_image / grep / glob / pwsh(bash)，宿主级工具被 deny 名单挡住、其余调用被执行守卫拒绝，技能目录不挂。实测同一问题的输入从 **48,887 降到 3,651 token**。任何会改顾问输入的改动都要用 `node scripts/measure-advisor-usage.mjs <子会话日志>` 量 before / after（子会话目录按子会话 id 命名，在 `~/.dsh/sessions/<工作区>/` 下）；preset 不可用时自动回退为继承，原因写在结果注记里——宿主不落日志，那是唯一可见的诊断通道。

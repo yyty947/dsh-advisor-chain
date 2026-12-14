@@ -1,0 +1,59 @@
+# 功能清单：受阻、放弃与折中
+
+这里记录**想做但没做成、或只能折中**的功能，以及每一项当时被什么挡住。DSH 出大版本（或预发布大版本）时按本文回顾一遍：宿主可能已经给出了新的口子。回顾只出结论，是否实施由维护者确认。
+
+## 怎么回顾
+
+1. 读升级指南：`<安装目录>/docs/upgrade-guide/README.md`（Desktop 在 asar 里，用支持 asar 的读取工具），从上次的版本目录读到目标版本的前一个。
+2. 跑取证脚本（都只读）：
+   - `node scripts/ledger-review.mjs` —— 查我们依赖的包（`node_modules` 里的当前版本）。
+   - `scripts/ledger-review-asar.mjs` —— 查宿主自带、我们不依赖的包；要用宿主的 Electron 运行时并设 `ELECTRON_RUN_AS_NODE=1`（见 `docs/CONTRIBUTING.md`）。
+3. 对下表每一行核对「解除条件」；成立的写进本文的「复核记录」，并给出候选实施项。
+4. 顺手跑 `docs/COMPATIBILITY.md` 的静态核对与冒烟——回顾和兼容性核对是同一类工作。
+
+## 清单
+
+状态：**受阻** = 宿主没有所需能力；**折中** = 用别的方式达到了部分效果；**放弃** = 主动不做（附理由）。
+
+| # | 功能 / 实现 | 状态 | 当时的限制 | 现在怎么做（折中） | 解除条件 |
+|---|---|---|---|---|---|
+| 1 | 顾问子会话清理 | 受阻 | 没有删除会话的公开 API（持久化服务只有 create / open / stat / list） | 不清理；靠追问归档释放观察监听 | 宿主提供删除，或可接受的替代（如归档） |
+| 2 | 宿主侧文案接入官方 locale | 受阻 | locale 服务只在浏览器半 | 宿主侧文案按用户消息自动判断语言（`src/i18n.ts`） | 宿主提供 Host 侧 locale 服务 |
+| 3 | 客户端触发宿主动作（「测试这条链」按钮、诊断实时读取） | 受阻 | Remote 命名空间由客户端装配在构建期静态选定，第三方插件无法声明 | 诊断信息随工具结果 meta 捎带 + `host.log` 文件 | 宿主允许插件声明 Remote / 事件通道 |
+| 4 | 运行中的卡片实时进度（滚字） | 受阻 | 工具执行期间宿主到客户端没有进度通道 | 运行中只显示状态与「查看过程」（打开顾问会话看过程） | `ToolRunContext` 提供进度上报 |
+| 5 | 裁剪宿主级提示段（MCP 说明、Computer use 指引） | 受阻 | 提示段不是工具，不按 preset 裁剪；CUA 给每个代理都注册工具，没有按 preset 退出的配置 | 照付成本；设置页写了一句提示 | 宿主允许 preset 裁剪提示段 / 退出 CUA |
+| 6 | 宿主委派说明与「读者是主代理」冲突 | 受阻 | 委派说明写死在子代理创建处（“answer the human user in your reply”），不可定制 | 前言用正向表述覆盖 | `startActivation` 允许定制委派说明 |
+| 7 | 靠 label 识别自己的子会话 | 折中 | `subagent/start` 的 payload 没有 label | 读子会话 `subagent/descriptor` 的 `second-opinion:` 前缀 | payload 携带 label |
+| 8 | 失败原因直接来自 `activation.result` | 折中 | 本地结果没有 diagnostic；真实原因在子会话的 `agent/request-error` 里 | 监听子会话的请求错误并归类 | 结果携带供应商失败原因 |
+| 9 | 读取会话事件的新 API | 折中 | `snapshotEvents()` 已标 deprecated | 主路径用 `session/event` 跟踪器；`snapshotEvents()` 只作回退 | 跟踪器覆盖所有场景后移除回退 |
+| 10 | ≤0.3.9 旧会话的自定义事件 | 折中 | 宿主不接受自定义事件名注册；未知且非 ignorable 的事件会让会话打不开 | 加载期只读垫片 + `scripts/repair-legacy-sessions.mjs` | 用户普遍运行过修复脚本后移除垫片 |
+| 11 | 子代理模型白名单由运行时校验 | 折中 | `startActivation` 的运行时不校验白名单 | 启动前自己查 `allowedRoutes()`，追问时重校验 | 运行时校验并返回明确错误 |
+| 12 | 只读沙箱的同步回读 | 折中 | `overrideOf()` 读的是异步投影，刚追加后可能还是旧值 | 以会话日志最后一条 `sandbox/mode` 为准 | 提供同步、权威的回读接口 |
+| 13 | 归档线程真正「只读」 | 受阻 | 没有锁定子会话续写的 API；用户可在子代理面板手动续写 | 工具层面拒绝追问 | 宿主提供会话级续写锁 |
+| 14 | 用 fork 代替抄本 | 放弃 | fork 不含当前轮，且在本机 JSONL 后端复制父日志；spawn 不继承父上下文（`inheritsParentContext = false`） | spawn + 有界抄本 / 盲审 | spawn 可按需继承「已完成轮 + 当前轮」的历史 |
+| 15 | Windows 下 pwsh 的启动噪音 | 折中 | 只读沙箱以受限语言模式运行 pwsh，stderr 有两行「无法加载类型」 | 前言预告这是噪音不是故障 | 宿主消除噪音 |
+| 16 | 用自定义会话事件记录咨询元数据 | 折中 | 宿主否决了事件名注册 | 元数据放在工具结果的 `presentationMeta` 里 | —（已稳定，不建议再改） |
+| 17 | 结构化输出（schema 参数） | 放弃 | — | 返回自由文本 | 除非出现明确用例 |
+| 18 | 双意见不可分别追问 | 已解决 | — | 0.5.1 起每半个线程可分别追问 | — |
+| 19 | 运行中的卡片没有「查看过程」 | 已解决 | 结果出来前没有 consult_id | 0.5.1 起从父会话的子代理目录投影找正在运行的顾问 | — |
+
+## 复核记录
+
+### 2026-12-14 · 0.2.3-alpha.2 → 0.3.0-rc.2
+
+取证：`scripts/ledger-review.mjs` + `scripts/ledger-review-asar.mjs`，升级指南 `v0.2.3-alpha.2` … `v0.3.0-rc.2`。
+
+| # | 结论 | 依据 |
+|---|---|---|
+| 1 | **有替代方案**：仍无删除 API，但宿主有 `ctx.workspaceRegistry.archiveSession(sessionId)`（归档：从会话列表隐藏并停止其工作）。可做「线程归档时顺带归档子会话」。**待验证**：归档后「查看过程」还能否打开该会话；追问已归档的子会话是否被拒 | `dsh-workspace/src/index.ts` |
+| 2、3、4、6、7、11、12、13、14 | 无变化，维持折中 | `SubagentRunInfo` 仍只有 runId / provider / parentSessionId / id / local；委派说明仍写死；`dsh-tools` 无进度通道；Remote 仍为构建期静态装配 |
+| 5 | **变差**：0.3.0 把 Computer use 并入内置，给每个代理加 `cua_run_code` 与约 16.5k 字符的指引（顾问输入约 9k token，原 3.7k）。且它注册在代理自己的作用域，不受任何 `restrict()` 约束——已用执行守卫堵住越权，成本裁不掉 | `dsh-cua/src/tool-registration.ts`；`docs/ARCHITECTURE.md` 成本节 |
+| 8 | **部分改善**：`activation.result` 新增 `diagnostic`（记账轮失败、用户停止等结局）；供应商失败原因仍要读子会话的 `agent/request-error` | `dsh-subagent/src/activation.ts` |
+| 9 | `snapshotEvents()` 仍在（多了 fromSeq / toSeq 参数）；维持现状 | `dsh-session/src/session.ts` |
+| 10、15 | 无变化（冒烟确认 pwsh 噪音仍在；未知非 ignorable 事件仍被拒绝） | — |
+
+**候选实施项（等维护者确认，未实施）**
+
+- **R1（小）**：子会话没有收集到请求错误时，把 `activation.result.diagnostic` 并入失败原因，避免“顾问失败：未知”。
+- **R2（需决定）**：线程被我们的生命周期归档时，顺带用 `workspaceRegistry.archiveSession` 归档子会话。先验证「查看过程」与追问的表现；若影响阅读过程，做成默认关的设置项。
+- **R3（对外）**：向宿主提两条需求——preset 裁剪提示段 / 退出 Computer use；删除子会话或允许插件声明 Remote。是否提、由谁提，由维护者决定。

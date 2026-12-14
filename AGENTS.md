@@ -9,7 +9,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 ## 按需加载
 
 - 改动引擎、抄本、追问、卡片数据流，或想知道某个决策为什么这样定 → 读 `docs/ARCHITECTURE.md`（模块表、宿主契约表、决策与理由）。
-- 宿主升级后、抬 `engines.dsh` 下限前、或某个宿主 API 行为看起来变了 → 读 `docs/COMPATIBILITY.md`，逐项核对再冒烟。
+- 宿主升级后、抬 `engines.dsh` 下限前、或某个宿主 API 行为看起来变了 → 读 `docs/COMPATIBILITY.md`，逐项核对再冒烟；同时按 `docs/LEDGER.md` 回顾一遍受阻 / 折中的功能（只出结论，实施要维护者确认）。
 - 提交、分支、装到本机 profile、发版 → 读 `docs/CONTRIBUTING.md`。
 - 下一版要做什么 → `CHANGELOG.md` 的「未发布 → 计划」。
 

@@ -3,9 +3,9 @@
 //   - plain npm semver (pnpm, CI, market-index validators);
 //   - `includePrerelease: true`, which DSH's app-boot passes when it evaluates
 //     `engines.dsh`.
-// The range must admit every 0.2.x release from 0.2.2-rc.4 upward (including
-// the 0.2.3 prereleases the maintainer tests on) and nothing from 0.3.0 on —
-// in both modes, which is why the range carries the `|| >=0.2.3-0` clause.
+// The range must admit 0.3.0-rc.2 (the release this plugin is built against,
+// prereleases take part in matching) and every later 0.3.x, and nothing from
+// 0.4.0 on nor any older release — in both modes.
 // Usage: node verify-peer-range.mjs <package.json>
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -32,18 +32,16 @@ console.log("range:", range);
 console.log("uniform across", peers.length, "dsh peers:", ranges.size === 1, "| engines.dsh matches:", engines === range);
 
 const want = {
-  "0.2.2-rc.3": false,
-  "0.2.2-rc.4": true,
-  "0.2.2-rc.5": true,
-  "0.2.2": true,
-  "0.2.3-alpha.1": true,
-  "0.2.3-alpha.2": true,
-  "0.2.3-rc.1": true,
-  "0.2.3": true,
+  "0.2.3-alpha.2": false,
+  "0.2.3": false,
   "0.3.0-alpha.1": false,
   "0.3.0-rc.1": false,
-  "0.3.0": false,
-  "0.3.1": false,
+  "0.3.0-rc.2": true,
+  "0.3.0": true,
+  "0.3.1": true,
+  "0.3.9": true,
+  "0.4.0-rc.1": false,
+  "0.4.0": false,
   "1.0.0": false,
 };
 

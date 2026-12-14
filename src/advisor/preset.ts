@@ -95,14 +95,35 @@ export async function checkAdvisorPreset(registry: PresetRegistryLike | undefine
 
 /** The slice of the tool registry the preset role needs. */
 export interface RestrictableTools {
-  /** Visible definitions of the global (host) view. */
-  definitions(): Array<{ name: string }>;
+  /**
+   * Entries of the global (host) view: the unscoped root's registrations after
+   * restrictions. (`ctx.tools.definitions()` was removed in DSH 0.3.0.) Throws
+   * while no root registry is selected yet; `setRoot()` then emits `tools/change`.
+   */
+  getAll(): readonly { name: string }[];
   /** Mask inherited tools by name; returns the disposer that lifts the mask. */
   restrict(filter: { deny: string[] }): () => void;
 }
 
 /** Name the registry reserves for the PTC transport; it cannot be named in a restriction. */
 const RESERVED_TOOL_NAMES = new Set(["run_code"]);
+
+/**
+ * Execution-time backstop for the advisor's tool set.
+ *
+ * The visibility mask above only reaches INHERITED tools. DSH 0.3.0 also
+ * registers tools in an Agent's own scope on `agent/created` (Computer use
+ * adds `cua_run_code` to every agent, whatever its preset), and a scope's own
+ * contributions are exempt from every restriction above it. A guard is the
+ * host's enforcement seam for exactly that: it is evaluated for every call
+ * of an agent composed under the preset, whichever layer offers the tool,
+ * and it can only deny. So the advisor may execute nothing but the lean set,
+ * however a future host registers tools.
+ */
+export function advisorToolGuard(execution: { name: string }): string | undefined {
+  if ((LEAN_TOOL_NAMES as readonly string[]).includes(execution.name)) return undefined;
+  return `The Second Opinion advisor is read-only and limited to ${LEAN_TOOL_NAMES.join(", ")}: "${execution.name}" is outside its tool set. Verify facts with read / grep / glob or a read-only shell command and say in your answer what you could not do.`;
+}
 
 export interface AllowListState {
   /** Currently denied global tool names (sorted). */
@@ -124,7 +145,15 @@ export function applyAdvisorToolMask(tools: RestrictableTools, onChange: (apply:
   let lift: (() => void) | undefined;
   let denied: string[] = [];
   const apply = (): AllowListState => {
-    const names = Array.from(new Set(tools.definitions().map((d) => d.name)))
+    let entries: readonly { name: string }[];
+    try {
+      entries = tools.getAll();
+    } catch {
+      // No root registry yet (the plugin can load before tool-registry-native):
+      // keep the current mask; setRoot() emits tools/change and this runs again.
+      return { denied };
+    }
+    const names = Array.from(new Set(entries.map((d) => d.name)))
       .filter((name) => !RESERVED_TOOL_NAMES.has(name))
       .sort();
     if (names.join("\n") === denied.join("\n")) return { denied };

@@ -14,6 +14,7 @@
 - 适配 DSH 0.3.0：工具掩码改用 `ctx.tools.getAll()`（`definitions()` 已移除；root 注册表未就绪时等 `tools/change` 重算）；客户端设置页依赖改为 `@deepseek-ai/dsh-client-ui-settings`（旧的 settings-plugins 包已不存在）；`INVALID_TOOL_ARGUMENTS` 失败码归入「请求或响应无效」；React 19 类型。
 - preset 挂载的四个工具包从 `dependencies` 挪到 `peerDependencies`：按宿主新的「bundle 行的包解析」规则，这样 preset 的行永远加载**宿主自带**的那份副本，不会跑一个与宿主版本不匹配的依赖副本。
 - 构建：pnpm 11 的设置（`allowBuilds`、`minimumReleaseAgeExclude`）放在 `pnpm-workspace.yaml`；`package.json` 不再有 `pnpm` 字段。
+- 设置页「顾问组成」的说明补了一句：宿主开启「电脑操作」时顾问的输入会明显变大（宿主给每个代理附带的工具说明，preset 裁剪不掉）。
 
 ## [未发布]
 

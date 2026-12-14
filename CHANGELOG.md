@@ -2,6 +2,19 @@
 
 本文件记录 dsh-advisor-chain（Second Opinion）的用户可见变更，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.6.0] — 未发布
+
+### 重大变更
+
+- **需要 DSH ≥ 0.3.0-rc.2**（`engines.dsh` 为 `>=0.3.0-rc.2 <0.4.0-0`）。宿主 0.2.x 的用户请留在 **0.5.1**——该版本不再受支持，但功能上没有损失：0.6.0 不含新功能，只有适配与一处安全加固。
+
+### 修复
+
+- **顾问的执行守卫（安全加固）**：DSH 0.3.0 把「电脑操作」并入内置功能，会给**每个**代理在自己的作用域里注册 `cua_run_code`，而宿主规定代理自己作用域里的工具不受任何上层限制——升级后顾问的工具列表里出现了它，只读承诺被打破。现在 preset 层注册一道执行守卫：顾问只能执行 `read` / `read_image` / `glob` / `grep` / `pwsh` / `bash`，其余调用一律在入口被拒绝，无论工具由哪一层、何时注册。可见性掩码照旧（省下宿主级工具的 schema 开销），守卫是硬保证。已实测：`cua_run_code` 被拒；`pwsh` 写文件被只读沙箱拒绝。
+- 适配 DSH 0.3.0：工具掩码改用 `ctx.tools.getAll()`（`definitions()` 已移除；root 注册表未就绪时等 `tools/change` 重算）；客户端设置页依赖改为 `@deepseek-ai/dsh-client-ui-settings`（旧的 settings-plugins 包已不存在）；`INVALID_TOOL_ARGUMENTS` 失败码归入「请求或响应无效」；React 19 类型。
+- preset 挂载的四个工具包从 `dependencies` 挪到 `peerDependencies`：按宿主新的「bundle 行的包解析」规则，这样 preset 的行永远加载**宿主自带**的那份副本，不会跑一个与宿主版本不匹配的依赖副本。
+- 构建：pnpm 11 的设置（`allowBuilds`、`minimumReleaseAgeExclude`）放在 `pnpm-workspace.yaml`；`package.json` 不再有 `pnpm` 字段。
+
 ## [未发布]
 
 ### 计划
@@ -9,7 +22,7 @@
 - 顾问子会话清理：宿主当前没有删除会话的公开 API，等宿主提供后再做。
 - 宿主语言服务若扩展到 Host 侧，宿主文案改为接入官方 locale。
 - 旧事件只读垫片在用户普遍运行过修复脚本后移除。
-- 进行中的卡片显示「查看过程」（需验证 toolview 的 props 是否带会话 id）。
+- 顾问能看到的宿主级 MCP **说明段**与 0.3.0 的 Computer use 指引无法按作用域裁剪（提示段不是工具），等宿主提供按 preset 裁剪提示段的机制。
 
 ## [0.5.1] — 2026-11-30
 

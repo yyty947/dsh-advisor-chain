@@ -19,16 +19,26 @@ DSH 几乎每天发版，且多为预发布。每次升级宿主后、以及每�
 | 10 | `engines.dsh` 用 `semver.satisfies(v, range, { includePrerelease: true })` 评估 | `dsh-app-boot` 源码 | 范围判断偏差；跑 `node scripts/verify-peer-range.mjs` |
 | 11 | 宿主的 locale 服务：`ctx.locale.register(ns, { zh, en, … })` / `bind(ns)`；`settings.section` 注册项的 `label` 可为 thunk、`locale` 选项触发重渲染 | `dsh-client-locale/src/client/index.ts` | 客户端文案回退为中文 |
 | 12 | 是否出现了删除会话的公开 API（目前持久化服务只有 `create / open / stat / list`） | `subsystems/persistence.md` 的 `SessionPersistence` 表 | 出现后可做顾问子会话清理（见 CHANGELOG 计划） |
+| 13 | 掩码枚举全局工具用 `ctx.tools.getAll()`（0.3.0 移除了 `definitions()`）：不带 scope 读**非作用域视图**，preset 自己的工具在 preset 作用域层、不会混入；root 注册表未就绪时抛错，`setRoot()` 会发 `tools/change` 触发重算 | `dsh-tools/src/index.ts` 的 `getAll` / `visible` | 顾问看得到全部宿主工具（成本与越权面变大）；或启动早期崩溃 |
+| 14 | **代理自己作用域里注册的工具不受任何祖先层 `restrict()` 约束**（0.3.0 起 Computer use 在 `agent/created` 时给每个代理加 `cua_run_code`）；执行守卫 `ctx.tools.guard()` 按**执行代理的作用域链**评估、只能拒绝——这是唯一的硬保证 | `dsh-tools/src/index.ts` 的 `checkGuards`、`dsh-cua/src/tool-registration.ts` | 顾问能操作桌面 / 未来任何按代理添加的工具；必须靠守卫而不是可见性掩码 |
+| 15 | 客户端设置页 slot 由 `@deepseek-ai/dsh-client-ui-settings` 声明（`dsh-client-ui-settings-plugins` 已不存在）；`settings.section` / `settings.section.icon` 注册形态（`id` / `order` / `label` thunk / `locale`）未变 | 该包 `src/client/contract/slots.ts` | 客户端 inject 一个不存在的包 → 设置页整页不显示 |
+| 16 | preset 的行按**包名**挂载：按“bundle 行的包解析”规则，声明在 `dependencies` 的包会加载我们依赖解析出的副本，声明在 `peerDependencies` 的才加载宿主自带的那份。四个工具包因此放在 peer（+dev） | 升级指南 `bundle-row-package-selection` | 行跑的是与宿主版本不匹配的工具包副本 → preset 损坏、回退继承 |
+| 17 | pnpm 11 的设置在 `pnpm-workspace.yaml`：`allowBuilds`（esbuild 的 postinstall）与 `minimumReleaseAgeExclude`（DSH 预发布包太新）；不再读 `package.json` 的 `pnpm` 字段 | `pnpm install` 的退出码与输出 | 安装失败或 esbuild 二进制缺失 → 构建 / 测试跑不起来 |
+| 18 | 「查看过程」地址 `dsh-resource://subagentchat/session/<child>?parent=<父>&mode=continuable`；`ctx.sidebarRight.openResource(address)` | `dsh-client-ui-subagent/src/client/sidebar-chat/index.tsx` | 按钮点了没反应或打开空白 |
 
 ## 2. 冒烟（装上新宿主后，在短会话里做）
 
+0. `host.log` 末尾有 `advisor preset tool mask: denying N host-level tools` **和** `advisor preset tool guard: only read, read_image, glob, grep, pwsh/bash may execute`；插件管理器里本 bundle 没有 `incompatible-version`。
 1. 盲审模式咨询一次：顾问作答，卡片显示模型 / 完成。
 2. 让顾问尝试写文件：应被沙箱拒绝（`file access denied under read-only mode`）。
+2a. 让顾问调用一次 `cua_run_code`（程序只写 `return 1`）：应被守卫拒绝，报错以 `The Second Opinion advisor is read-only` 开头。
 3. 追问一次：卡片显示「追问 1」，顾问记得上一轮。
 4. 继承模式咨询一次：结果 notes 里的抄本省略 / 截断计数合理。
 5. 打开一个 0.3.9 期间咨询过的旧会话：能打开，旧卡片带「旧版记录」徽章。
 6. 设置页：链条目状态、授权按钮、横幅（若未.dismissed）、保存。
 7. 咨询后追问一次：顾问记得上一轮（跟踪器从 `session/event` 读到了子会话的 descriptor 与回答）。
+
+> 2026-12-14 在 **0.3.0-rc.2** 上按本清单核对并通过（第 0、1、2、2a、3、7 条实测；其余条目静态核对）。这次升级断掉的只有第 13、14、15、16、17 条，其中第 14 条是真实越权面：冒烟时顾问的工具列表里出现了 `cua_run_code`。
 
 ## 3. 抬高 `engines.dsh` 下限时
 

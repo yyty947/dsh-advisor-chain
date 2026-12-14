@@ -31,7 +31,7 @@ src/
 
 宿主半是 ESM（`lib/index.mjs`），在 DSH Host 进程里运行；客户端是 IIFE（`lib/client.js`），通过 `window.__ModuleLoader__` 加载，`react` 从浏览器的模块表取得，不打包。
 
-## 3. 对宿主的依赖（0.2.3-alpha.2 上核实）
+## 3. 对宿主的依赖（0.3.0-rc.2 上核实；逐项的核对方法见 COMPATIBILITY.md）
 
 | 依赖 | 契约 | 我们怎么用 |
 |---|---|---|
@@ -100,8 +100,9 @@ src/
 | 精简 preset | 3,651 | 5 个 / 5,780 字符 | 6,024 字符 |
 
 preset（`src/advisor/preset.ts`）的设计：
-- 按**包名**挂载内置包，不受替换工具类插件（如 dsh-ops 改写出厂预设）影响：`tool-fs` 只开 `read` + `readImage`（`write` / `edit` / `applyPatch` 关闭），`tool-fs-search`（grep / glob），`tool-pwsh` / `tool-bash`。这些包因此是本插件的 dependency（范围与 peer 相同，pnpm 链接到宿主已有的同一版本）。
-- 工具掩码是**对全局层的 deny 名单**，不是 allow 名单：限制挂在作用域层上，顾问 agent 看到的是自己的空层 + preset 层，read / grep 与掩码同在 preset 层；allow 名单不能写本层注册的名字，`allow: []` 则会把 preset 自己的工具一并挡掉。deny 名单枚举宿主级工具（MCP、second_opinion、plugin manager…），监听 `tools/change` 动态重算，因为 MCP 工具可能在插件激活后才注册。
+- 按**包名**挂载内置包，不受替换工具类插件（如 dsh-ops 改写出厂预设）影响：`tool-fs` 只开 `read` + `readImage`（`write` / `edit` / `applyPatch` 关闭），`tool-fs-search`（grep / glob），`tool-pwsh` / `tool-bash`。这些包是本插件的 **peer**（不是 dependency）：按宿主「bundle 行的包解析」规则，声明为 peer 的行加载宿主自带的那份副本，永远与宿主版本一致。
+- 工具掩码是**对全局层的 deny 名单**，不是 allow 名单：限制挂在作用域层上，顾问 agent 看到的是自己的空层 + preset 层，read / grep 与掩码同在 preset 层；allow 名单不能写本层注册的名字，`allow: []` 则会把 preset 自己的工具一并挡掉。deny 名单用 `ctx.tools.getAll()`（不带 scope = 非作用域视图，preset 自己的工具不会混入）枚举宿主级工具（MCP、second_opinion、plugin manager…），监听 `tools/change` 动态重算，因为 MCP 工具可能在插件激活后才注册。它只管**可见性**（成本）。
+- **执行守卫是硬保证**：DSH 0.3.0 起，代理自己作用域里注册的工具（Computer use 给每个代理加的 `cua_run_code`）不受任何祖先层 `restrict()` 约束。preset 层用 `ctx.tools.guard()` 注册一道只能拒绝的守卫，按执行代理的作用域链评估，顾问只能执行精简工具集，无论工具由哪一层、何时注册。
 - 不挂：技能目录、规划、委派、todo、ask-user、web、cordis、present、office、plugin-manager。`agent-instructions`（项目的 AGENTS.md，上限 64KB）不挂。
 - 我们的系统提示段对顾问会话返回空串（按会话记录的 preset 判断；宿主没有 presetForSession 时退化为顾问也能看到该段——无害，前言已声明继承内容不适用）。
 - 启动前 `ctx.agentPresets.resolve(id)`，preset 激活失败则回退为继承主对话组成，原因写进结果注记（宿主不落日志，这是唯一的可见诊断通道）；设置「顾问组成」可强制「继承」。

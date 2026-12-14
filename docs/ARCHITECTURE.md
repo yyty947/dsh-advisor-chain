@@ -106,7 +106,7 @@ preset（`src/advisor/preset.ts`）的设计：
 - 不挂：技能目录、规划、委派、todo、ask-user、web、cordis、present、office、plugin-manager。`agent-instructions`（项目的 AGENTS.md，上限 64KB）不挂。
 - 我们的系统提示段对顾问会话返回空串（按会话记录的 preset 判断；宿主没有 presetForSession 时退化为顾问也能看到该段——无害，前言已声明继承内容不适用）。
 - 启动前 `ctx.agentPresets.resolve(id)`，preset 激活失败则回退为继承主对话组成，原因写进结果注记（宿主不落日志，这是唯一的可见诊断通道）；设置「顾问组成」可强制「继承」。
-- 残留：宿主级的 MCP **说明段**（Github / Stitch 的使用指引）仍会进顾问的系统提示，它们是提示段不是工具，无法按作用域裁剪；约 2k token。
+- 残留（都是提示段 / 代理自有工具，preset 裁剪不掉）：宿主级的 MCP **说明段**（Github / Stitch 的使用指引，约 2k token）；**DSH 0.3.0 起，开启「电脑操作」的 profile 会给每个代理加 `cua_run_code` 及其操作指引（约 16.5k 字符，占顾问系统提示的 73%）**——守卫保证它执行不了，但说明和 schema 仍进上下文。实测（0.3.0-rc.2 + 电脑操作开启）：顾问首次请求输入约 **9k token**，而 0.2.x 上不开电脑操作是 3,651。不开电脑操作的 profile 不付这笔钱。等宿主提供按 preset 裁剪提示段 / 退出 CUA 的机制。
 
 ## 7. 诊断
 

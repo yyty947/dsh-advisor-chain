@@ -1,4 +1,4 @@
-import { ADVISOR_PRESET_ID, applyAdvisorToolMask, registerAdvisorPreset, type PresetRegistryLike, type RestrictableTools } from "./advisor/preset";
+import { ADVISOR_PRESET_ID, advisorToolGuard, applyAdvisorToolMask, registerAdvisorPreset, type PresetRegistryLike, type RestrictableTools } from "./advisor/preset";
 import { SessionEventLog } from "./advisor/eventlog";
 import { hostLog, takeRecent } from "./hostlog";
 import { setSandboxMode } from "@deepseek-ai/dsh-sandbox-policy";
@@ -58,6 +58,15 @@ export function apply(ctx: HostContext, _config: unknown) {
     const mask = applyAdvisorToolMask(ctx.tools as unknown as RestrictableTools, (apply) => (ctx.on as (name: string, listener: () => unknown) => unknown)("tools/change", apply) as never);
     ctx.effect(() => () => mask.dispose(), "dsh-advisor-chain: advisor tool mask");
     log(`advisor preset tool mask: denying ${mask.state().denied.length} host-level tools`);
+    // Tools an Agent registers in its OWN scope (DSH 0.3.0: Computer use adds
+    // `cua_run_code` to every agent) are exempt from the mask; the guard denies
+    // them at execution, whichever layer offers them.
+    try {
+      ctx.effect(() => (ctx.tools as unknown as { guard: (guard: typeof advisorToolGuard) => () => void }).guard(advisorToolGuard), "dsh-advisor-chain: advisor tool guard");
+      log("advisor preset tool guard: only read, read_image, glob, grep, pwsh/bash may execute");
+    } catch (error) {
+      log(`advisor preset tool guard unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    }
     return;
   }
 

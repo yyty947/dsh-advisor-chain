@@ -9,7 +9,14 @@ import { attachObservation, emptyUsage, type ChildObservation } from "../src/adv
 import { beginFollowUp, finishFollowUp, threadFactsFromEvents } from "../src/advisor/followup";
 import { buildAdvisorPrompt } from "../src/advisor/preamble";
 import { assertRouteAllowed, parentRouteOf, resolveEntryOptions, startAdvisor } from "../src/advisor/start";
-import { classifySubagentError, describeFailures, settleOutcome, waitWithTimeout, type AbortReason } from "../src/advisor/result";
+import { classifySubagentError, describeFailureCode, describeFailures, settleOutcome, waitWithTimeout, type AbortReason } from "../src/advisor/result";
+
+describe("describeFailureCode", () => {
+  it("files DSH 0.3.0's INVALID_TOOL_ARGUMENTS under the same category as the old MALFORMED_RESPONSE", () => {
+    expect(describeFailureCode("INVALID_TOOL_ARGUMENTS")).toBe(describeFailureCode("MALFORMED_RESPONSE"));
+    expect(describeFailureCode("SOMETHING_NEW")).toBe("SOMETHING_NEW"); // an unknown code stays readable as itself
+  });
+});
 import type { HostServices } from "../src/advisor/types";
 import { installLegacyShim } from "../src/legacy/shim";
 

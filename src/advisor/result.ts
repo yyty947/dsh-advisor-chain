@@ -48,7 +48,7 @@ const FAILURE_CATEGORIES: Array<[RegExp, HostKey]> = [
   [/CONTENT_REFUSED|refusal/i, "failure.refused"],
   [/EMPTY_RESPONSE/i, "failure.empty"],
   [/MODEL_UNSUPPORTED|INVALID_MODEL|MODEL_DOES_NOT/i, "failure.modelUnavailable"],
-  [/INVALID_REQUEST|INVALID_RESPONSE|MALFORMED_RESPONSE/i, "failure.invalidRequest"],
+  [/INVALID_REQUEST|INVALID_RESPONSE|MALFORMED_RESPONSE|INVALID_TOOL_ARGUMENTS/i, "failure.invalidRequest"],
 ];
 
 export function describeFailureCode(code: string, lang: Lang = "zh"): string {

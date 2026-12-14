@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADVISOR_PRESET_ID, advisorPresetDefinition, applyAdvisorToolMask, checkAdvisorPreset, registerAdvisorPreset } from "../src/advisor/preset";
+import { ADVISOR_PRESET_ID, advisorPresetDefinition, advisorToolGuard, applyAdvisorToolMask, checkAdvisorPreset, registerAdvisorPreset } from "../src/advisor/preset";
 import { name as pluginName } from "../src/index";
 
 describe("advisor preset definition", () => {
@@ -27,7 +27,7 @@ describe("applyAdvisorToolMask", () => {
     const lifted: number[] = [];
     let notify: (() => void) | undefined;
     const tools = {
-      definitions: () => global,
+      getAll: () => global,
       restrict: (filter: { deny: string[] }) => {
         restrictions.push(filter);
         const index = restrictions.length - 1;
@@ -50,6 +50,49 @@ describe("applyAdvisorToolMask", () => {
     expect(mask.state().denied).toHaveLength(3);
     mask.dispose();
     expect(lifted).toEqual([0, 1]);
+  });
+
+  it("waits for the root tool registry: DSH 0.3.0 reads the global view through a root that may not be selected yet", () => {
+    let ready = false;
+    let global = [{ name: "second_opinion" }];
+    const restrictions: Array<{ deny: string[] }> = [];
+    let notify: (() => void) | undefined;
+    const mask = applyAdvisorToolMask({
+      getAll: () => {
+        if (!ready) throw new Error("TOOL_REGISTRY_UNAVAILABLE");
+        return global;
+      },
+      restrict: (filter) => {
+        restrictions.push(filter);
+        return () => {};
+      },
+    }, (apply) => {
+      notify = apply;
+      return () => {};
+    });
+    // Before the root exists: no mask, no crash, and the next tools/change retries.
+    expect(restrictions).toEqual([]);
+    expect(mask.state().denied).toEqual([]);
+    ready = true; // setRoot() emits tools/change
+    notify!();
+    expect(restrictions).toEqual([{ deny: ["second_opinion"] }]);
+    // A root that goes away again keeps the current mask instead of lifting it.
+    ready = false;
+    notify!();
+    expect(restrictions).toHaveLength(1);
+    expect(mask.state().denied).toEqual(["second_opinion"]);
+    void global;
+  });
+});
+
+describe("advisorToolGuard", () => {
+  it("lets exactly the lean tool set execute and denies everything else, including tools an agent registers in its own scope", () => {
+    for (const name of ["read", "read_image", "glob", "grep", "pwsh", "bash"]) expect(advisorToolGuard({ name }), name).toBeUndefined();
+    // DSH 0.3.0's Computer use adds this to every agent's own scope, where no restriction can reach it.
+    expect(advisorToolGuard({ name: "cua_run_code" })).toContain("read-only");
+    for (const name of ["second_opinion", "write", "edit", "apply_patch", "mcp__Github__get_me", "spawn_subagent", "send_message"]) {
+      expect(advisorToolGuard({ name }), name).toContain(name);
+    }
   });
 });
 

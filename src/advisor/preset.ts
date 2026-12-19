@@ -47,8 +47,11 @@ export interface AdvisorPresetDefinition {
 export function advisorPresetDefinition(platform = process.platform): AdvisorPresetDefinition {
   return {
     id: ADVISOR_PRESET_ID,
-    name: "Second Opinion advisor",
-    description: "Read-only advisor composition: read / grep / glob / shell, nothing inherited.",
+    // The host lists EVERY registered preset in its mode picker and offers no
+    // "internal" flag, so the display strings are the only way to keep people
+    // from picking the advisor composition as a main mode (ledger #20).
+    name: "Second Opinion 顾问（内部组成，请勿选作模式）",
+    description: "Second Opinion 顾问子代理的内部组成：只有只读工具，不继承任何东西。请勿选作主对话模式——Agent 将只能读取和搜索，无法修改文件或咨询。 Internal composition for Second Opinion's advisor children — do not pick it as a main mode.",
     order: 1000,
     plugins: [
       { id: "tool-fs", name: "@deepseek-ai/dsh-tool-fs", config: { read: true, readImage: true, write: false, edit: false, applyPatch: false } },

@@ -124,6 +124,14 @@ describe("settleOutcome", () => {
     expect(r.ok).toBe(false);
     expect(r.failure).toBe("鉴权失败：bad key");
   });
+  it("falls back to the diagnostic DSH 0.3.0 puts on the settled result when no provider failure was collected", () => {
+    const r = settleOutcome({ result: { output: [], stopReason: "error", diagnostic: "the accounting turn failed" }, observation: observationOf() });
+    expect(r.ok).toBe(false);
+    expect(r.failure).toContain("the accounting turn failed");
+    // A collected provider failure still explains the run better than the host's ending note.
+    const withFailure = settleOutcome({ result: { output: [], stopReason: "error", diagnostic: "the accounting turn failed" }, observation: observationOf({ failures: [{ code: "AUTH", message: "bad key" }] }) });
+    expect(withFailure.failure).toBe("鉴权失败：bad key");
+  });
 });
 
 describe("waitWithTimeout", () => {

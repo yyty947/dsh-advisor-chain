@@ -18,6 +18,14 @@ describe("advisor preset definition", () => {
       expect(names.some((n) => n.includes(banned)), banned).toBe(false);
     }
   });
+
+  it("tells people in the host's mode picker that it is an internal composition, not a main mode", () => {
+    // The picker lists every registered preset and the host has no "internal" flag (ledger #20).
+    const def = advisorPresetDefinition("win32");
+    expect(def.name).toContain("请勿选作模式");
+    expect(def.description).toContain("内部组成");
+    expect(def.description).toContain("do not pick it as a main mode");
+  });
 });
 
 describe("applyAdvisorToolMask", () => {

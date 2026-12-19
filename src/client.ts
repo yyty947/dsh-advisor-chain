@@ -11,7 +11,7 @@
 import { CLIENT_DICTIONARIES, CLIENT_NS, fallbackTranslate, type Translate } from "./client/i18n";
 import { buildDiagnosticsMarkdown, diagnosticsEventDefinition, listRecords, PLUGIN_VERSION, type ConsultationRecord, type DiagnosticsEnv, type DiagnosticsLabels } from "./client/diagnostics";
 import { newestAdvisorChild, type CatalogEntry } from "./client/catalog";
-import { firstLineSummary, firstSentence } from "./client/summary";
+import { firstLineSummary, firstSentence, stripReceipt } from "./client/summary";
 import { BOUNDS, clampInt, type Bound } from "./limits";
 
 interface ModuleLoaderGlobal {
@@ -493,11 +493,13 @@ moduleLoaderWindow.__ModuleLoader__!.load({
       const wantsOpen = running || failed || truncated;
       const open = userOpen ?? wantsOpen;
       const failureText = block?.error?.reason ?? block?.error?.code ?? block?.error?.name;
+      // The answer without the model-facing wrapper (notice line, receipt, follow-up hint).
+      const body = stripReceipt(text);
       const summary = failed
         ? firstSentence(typeof failureText === "string" ? failureText : "")
         : dualColumns
           ? dualColumns.map((o) => `${o.label}：${o.ok ? firstLineSummary(o.content, 80) : firstSentence(o.content, 80)}`).join("　｜　")
-          : firstLineSummary(text);
+          : firstLineSummary(body);
       return h("div", { style: cardStyle, "data-dsh-advisor": "card" },
         h("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4 } },
           h("span", { style: labelStyle }, title),
@@ -505,9 +507,11 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           mode ? h("span", { style: subtleBadgeStyle }, mode === "standalone" ? t("card.modeStandalone") : t("card.modeInherited")) : null,
           models.map((m, i) => h("span", { key: i, style: badgeStyle("var(--dsw-alias-brand-primary)") }, m)),
           truncated ? h("span", { style: badgeStyle("var(--dsw-alias-state-warn-primary)") }, t("card.truncated")) : null,
-          // The advisor's own conversation (its reads and reasoning) opens in the right Sidebar.
-          dualColumns ? null : processLink(meta?.consultId ?? runningChildId),
-          h("button", { style: { ...toggleStyle, marginLeft: "auto" }, type: "button", "aria-expanded": open, title: open ? t("card.collapse") : t("card.expand"), onClick: () => setUserOpen(!open) }, open ? t("card.collapse") : t("card.expand"))),
+          // Both actions sit together at the right edge: the advisor's own conversation (its reads and
+          // reasoning) opens in the right Sidebar, and the toggle folds or unfolds the card.
+          h("span", { style: { marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 } },
+            dualColumns ? null : processLink(meta?.consultId ?? runningChildId),
+            h("button", { style: toggleStyle, type: "button", "aria-expanded": open, title: open ? t("card.collapse") : t("card.expand"), onClick: () => setUserOpen(!open) }, open ? t("card.collapse") : t("card.expand")))),
         open
           ? h("div", null,
               question ? h("div", { style: { fontWeight: 600, margin: "6px 0 2px" } }, question) : null,
@@ -533,8 +537,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
                         processLink(o.consultId, { ...linkButtonStyle, marginLeft: 6 })),
                       o.ok ? h("div", null, renderMarkdown(o.content)) : h("div", { style: errorStyle }, o.content))))
                 : null,
-              !running && text && !dualColumns ? h("div", { style: { marginTop: 2 } }, renderMarkdown(text)) : null,
-              !running && !text && block?.error ? h("div", { style: errorStyle }, block.error.reason ?? block.error.code ?? block.error.name ?? t("card.toolFailed")) : null)
+              !running && body && !dualColumns ? h("div", { style: { marginTop: 2 } }, renderMarkdown(body)) : null,
+              !running && !body && block?.error ? h("div", { style: errorStyle }, block.error.reason ?? block.error.code ?? block.error.name ?? t("card.toolFailed")) : null)
           : h("div", { style: { ...smallStyle, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: summary }, summary || t("card.noSummary")));
     }
 

@@ -2,7 +2,7 @@
 
 本文件记录 dsh-advisor-chain（Second Opinion）的用户可见变更，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [0.7.0] — 未发布
+## [0.7.0] — 2026-12-20
 
 ### 新增
 

@@ -6,8 +6,10 @@
 
 1. 读升级指南：`<安装目录>/docs/upgrade-guide/README.md`（Desktop 在 asar 里，用支持 asar 的读取工具），从上次的版本目录读到目标版本的前一个。
 2. 跑取证脚本（都只读）：
-   - `node scripts/ledger-review.mjs` —— 查我们依赖的包（`node_modules` 里的当前版本）。
-   - `scripts/ledger-review-asar.mjs` —— 查宿主自带、我们不依赖的包；要用宿主的 Electron 运行时并设 `ELECTRON_RUN_AS_NODE=1`（见 `docs/CONTRIBUTING.md`）。
+   - `node scripts/surface-check-asar.mjs` —— 插件依赖的 38 个宿主面逐个对着**运行中宿主**的包核对（要用宿主的 Electron 运行时并设 `ELECTRON_RUN_AS_NODE=1`）。这一步最省事，先跑它。
+   - `node scripts/ledger-review.mjs` —— 查我们依赖的包（`node_modules` 里的当前版本）里与清单各项有关的接口。
+   - `scripts/ledger-review-asar.mjs` —— 同上，但查宿主自带、我们不依赖的包（同样要 Electron 运行时）。
+   - `node scripts/advisor-system-prompt.mjs <子会话日志>` —— 打印顾问系统提示的分段大小，量成本类条目（#5）。
 3. 对下表每一行核对「解除条件」；成立的写进本文的「复核记录」，并给出候选实施项。
 4. 顺手跑 `docs/COMPATIBILITY.md` 的静态核对与冒烟——回顾和兼容性核对是同一类工作。
 
@@ -36,6 +38,7 @@
 | 17 | 结构化输出（schema 参数） | 放弃 | — | 返回自由文本 | 除非出现明确用例 |
 | 18 | 双意见不可分别追问 | 已解决 | — | 0.5.1 起每半个线程可分别追问 | — |
 | 19 | 运行中的卡片没有「查看过程」 | 已解决 | 结果出来前没有 consult_id | 0.5.1 起从父会话的子代理目录投影找正在运行的顾问 | — |
+| 20 | 顾问不出现在模式选择器里 | 受阻 | 顾问的精简组成必须是一个已注册的 agent preset，而宿主把**所有**已注册的 preset 列进模式选择器；`PresetDefinition` 没有「隐藏 / 内部」标记，选择器唯一的过滤是「需要编码工具的模式只对开发者显示」 | 名字和说明写明它是内部组成、请勿选作模式（误选后 Agent 只剩只读工具且无法咨询） | preset 定义提供隐藏 / 内部标记 |
 
 ## 复核记录
 
@@ -52,8 +55,19 @@
 | 9 | `snapshotEvents()` 仍在（多了 fromSeq / toSeq 参数）；维持现状 | `dsh-session/src/session.ts` |
 | 10、15 | 无变化（冒烟确认 pwsh 噪音仍在；未知非 ignorable 事件仍被拒绝） | — |
 
-**候选实施项（等维护者确认，未实施）**
+**候选实施项 → 决定（2026-12-20）**
 
-- **R1（小）**：子会话没有收集到请求错误时，把 `activation.result.diagnostic` 并入失败原因，避免“顾问失败：未知”。
-- **R2（需决定）**：线程被我们的生命周期归档时，顺带用 `workspaceRegistry.archiveSession` 归档子会话。先验证「查看过程」与追问的表现；若影响阅读过程，做成默认关的设置项。
-- **R3（对外）**：向宿主提两条需求——preset 裁剪提示段 / 退出 Computer use；删除子会话或允许插件声明 Remote。是否提、由谁提，由维护者决定。
+- **R1（已确认，随 0.7.0 实施）**：子会话没有收集到请求错误时，把 `activation.result.diagnostic` 并入失败原因，避免“顾问失败：未知”。
+- **R2（不做）**：线程归档时顺带归档子会话。重新评估后收益很小——不释放磁盘，子会话本就不在主会话列表里；而被归档的子会话可能让「查看过程」打不开。留在清单里等宿主的删除 API（#1）。
+- **R3（暂不提）**：向宿主提需求的事暂缓；#5、#20 都是需要宿主开口子的条目，想提时从这两条起草。
+- **#20 的折中（已确认，随 0.7.0 实施）**：把 preset 的名字和说明改清楚——内部组成、请勿选作模式。
+
+### 2026-12-20 · 0.3.0-rc.2 → 0.3.0-rc.4
+
+取证：`scripts/surface-check-asar.mjs`（38 个面全部健在；它对打包产物的匹配有假阴性，`remote.llm.*` 另行核实无恙）；升级指南只有 `v0.3.0-rc.2` 四条，rc.3 / rc.4 没有指南。
+
+| # | 结论 | 依据 |
+|---|---|---|
+| 全部 | **不需要适配**：插件正常加载，守卫在 rc.4 上实测仍拒绝 `cua_run_code` | `host.log` 启动行；冒烟 |
+| 5 | **影响面扩大**：Computer use 在 Windows / macOS 默认开启（`cua-default-enabled`），成本问题从“开了该功能的用户”变成所有用户。实测顾问系统提示 23.4k 字符，其中电脑操作指引 17.7k（75%），每次请求约 9.4k token | `scripts/advisor-system-prompt.mjs` |
+| 20 | **新发现**：顾问 preset 出现在模式选择器里，可被选成主对话的模式 | 截图；`dsh-agent-preset-registry/src/definition.ts` |

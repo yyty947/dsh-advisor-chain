@@ -31,6 +31,7 @@ DSH 几乎每天发版，且多为预发布。每次升级宿主后、以及每�
 0. `host.log` 末尾有 `advisor preset tool mask: denying N host-level tools` **和** `advisor preset tool guard: only read, read_image, glob, grep, pwsh/bash may execute`；插件管理器里本 bundle 没有 `incompatible-version`。
 1. 盲审模式咨询一次：顾问作答，卡片显示模型 / 完成。
 2. 让顾问尝试写文件：应被沙箱拒绝（`file access denied under read-only mode`）。
+2b. 让顾问用 pwsh 输出一行中文：**会乱码**（宿主只读沙箱的已知问题，见 LEDGER #15），stderr 固定两行“无法创建类型”报错。若哪天中文输出正常了，说明宿主修了——届时把前言里那条“非 ASCII 输出会乱码”的提示删掉。
 2a. 让顾问调用一次 `cua_run_code`（程序只写 `return 1`）：应被守卫拒绝，报错以 `The Second Opinion advisor is read-only` 开头。
 3. 追问一次：卡片显示「追问 1」，顾问记得上一轮。
 4. 继承模式咨询一次：结果 notes 里的抄本省略 / 截断计数合理。

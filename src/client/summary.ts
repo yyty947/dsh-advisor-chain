@@ -2,6 +2,25 @@
  * One-line summaries for the collapsed advisor card.
  */
 
+/**
+ * The advisor's answer without the model-facing wrapper the tool result
+ * carries: the duplicate-notice line and the receipt at the top, and the
+ * follow-up hint paragraph at the bottom. The card already shows the model,
+ * the mode and the follow-up affordance, so those lines are noise there.
+ */
+const RECEIPT_HEAD = /^\s*(?:以本工具结果为准|This tool result is authoritative|\[(?:顾问|advisor)\s)/;
+
+export function stripReceipt(text: string | undefined): string {
+  if (!text) return "";
+  const lines = text.split(/\r?\n/);
+  let start = 0;
+  while (start < lines.length && (lines[start].trim() === "" || RECEIPT_HEAD.test(lines[start]))) start++;
+  let body = lines.slice(start).join("\n");
+  const cut = Math.max(body.lastIndexOf("\n\n(consult_id: "), body.lastIndexOf("\n\n(Each of the two advisors"));
+  if (cut >= 0) body = body.slice(0, cut);
+  return body.trim();
+}
+
 /** Strip the markdown decorations a first line commonly carries. */
 function plain(line: string): string {
   return line

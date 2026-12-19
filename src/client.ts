@@ -11,6 +11,7 @@
 import { CLIENT_DICTIONARIES, CLIENT_NS, fallbackTranslate, type Translate } from "./client/i18n";
 import { buildDiagnosticsMarkdown, diagnosticsEventDefinition, listRecords, PLUGIN_VERSION, type ConsultationRecord, type DiagnosticsEnv, type DiagnosticsLabels } from "./client/diagnostics";
 import { newestAdvisorChild, type CatalogEntry } from "./client/catalog";
+import { firstLineSummary, firstSentence } from "./client/summary";
 import { BOUNDS, clampInt, type Bound } from "./limits";
 
 interface ModuleLoaderGlobal {
@@ -449,6 +450,8 @@ moduleLoaderWindow.__ModuleLoader__!.load({
     function SecondOpinionToolRow(props: ToolRowProps) {
       const block = props.block;
       const [contextOpen, setContextOpen] = useState(false);
+      // null until the user toggles this card; from then on their choice wins over the state default.
+      const [userOpen, setUserOpen] = useState<boolean | null>(null);
       const running = props.phase !== "result" && block?.kind !== "tool-result";
       const args = argsOf(block);
       const meta = metaOf(block);
@@ -482,6 +485,19 @@ moduleLoaderWindow.__ModuleLoader__!.load({
         openInSidebar && childId && parent
           ? h("button", { style, type: "button", title: t("card.openProcessHint"), onClick: () => openInSidebar!(subagentChatAddress(parent, childId)) }, t("card.openProcess"))
           : null;
+      // Collapsed / expanded (the host's own useDisclosure is always born
+      // collapsed; our default follows the state instead, and the user's
+      // choice for this card wins from then on): running, failed and
+      // truncated cards open — there is something to watch or to read — a
+      // finished one folds to a single summary line.
+      const wantsOpen = running || failed || truncated;
+      const open = userOpen ?? wantsOpen;
+      const failureText = block?.error?.reason ?? block?.error?.code ?? block?.error?.name;
+      const summary = failed
+        ? firstSentence(typeof failureText === "string" ? failureText : "")
+        : dualColumns
+          ? dualColumns.map((o) => `${o.label}：${o.ok ? firstLineSummary(o.content, 80) : firstSentence(o.content, 80)}`).join("　｜　")
+          : firstLineSummary(text);
       return h("div", { style: cardStyle, "data-dsh-advisor": "card" },
         h("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4 } },
           h("span", { style: labelStyle }, title),
@@ -490,32 +506,36 @@ moduleLoaderWindow.__ModuleLoader__!.load({
           models.map((m, i) => h("span", { key: i, style: badgeStyle("var(--dsw-alias-brand-primary)") }, m)),
           truncated ? h("span", { style: badgeStyle("var(--dsw-alias-state-warn-primary)") }, t("card.truncated")) : null,
           // The advisor's own conversation (its reads and reasoning) opens in the right Sidebar.
-          dualColumns ? null : processLink(meta?.consultId ?? runningChildId)),
-        question ? h("div", { style: { fontWeight: 600, margin: "6px 0 2px" } }, question) : null,
-        context ? h("div", null,
-          h("button", { style: toggleStyle, type: "button", onClick: () => setContextOpen(!contextOpen) }, `${contextOpen ? t("common.foldOpen") : t("common.foldClosed")} ${t("card.contextToggle")}`),
-          contextOpen ? h("div", { style: { whiteSpace: "pre-wrap", ...smallStyle, marginTop: 4 } }, context) : null) : null,
-        running ? h("div", { style: smallStyle }, t("card.runningHint")) : null,
-        attempts.length ? h("div", { style: { marginTop: 8, ...smallStyle } },
-          t("card.attempts"),
-          attempts.map((a, i) => h("span", { key: i, style: a.ok ? okStyle : errorStyle }, i > 0 ? " → " : "", a.ok ? `${t("common.okMark")} ` : `${t("common.failMark")} `, a.label, !a.ok && a.reason ? `（${a.reason.length > 300 ? a.reason.slice(0, 300) + "…" : a.reason}）` : ""))) : null,
-        (meta?.notes ?? []).length ? h("ul", { style: { ...warnStyle, margin: "6px 0 0", paddingLeft: 18 } }, meta!.notes!.map((n, i) => h("li", { key: i }, n))) : null,
-        meta?.usage ? h("div", { style: smallStyle }, t("card.usage", {
-          input: meta.usage.inputTokens + meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens,
-          output: meta.usage.outputTokens,
-          cached: meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens > 0 ? t("card.usageCached", { cached: meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens }) : "",
-          duration: t("card.usageSeconds", { s: Math.max(1, Math.round(meta.usage.durationMs / 1000)) }),
-        })) : null,
-        !running && dualColumns
-          ? h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 } }, dualColumns.map((o, i) =>
-            h("div", { key: i, style: { flex: "1 1 240px", minWidth: 240, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: R.lg, padding: "6px 8px" } },
-              h("div", { style: { display: "flex", alignItems: "center", fontWeight: 600, marginBottom: 2 } },
-                h("span", { style: { minWidth: 0 } }, `${t("card.opinion", { n: i + 1 })} · ${o.label}`),
-                processLink(o.consultId, { ...linkButtonStyle, marginLeft: 6 })),
-              o.ok ? h("div", null, renderMarkdown(o.content)) : h("div", { style: errorStyle }, o.content))))
-          : null,
-        !running && text && !dualColumns ? h("div", { style: { marginTop: 2 } }, renderMarkdown(text)) : null,
-        !running && !text && block?.error ? h("div", { style: errorStyle }, block.error.reason ?? block.error.code ?? block.error.name ?? t("card.toolFailed")) : null);
+          dualColumns ? null : processLink(meta?.consultId ?? runningChildId),
+          h("button", { style: { ...toggleStyle, marginLeft: "auto" }, type: "button", "aria-expanded": open, title: open ? t("card.collapse") : t("card.expand"), onClick: () => setUserOpen(!open) }, open ? t("card.collapse") : t("card.expand"))),
+        open
+          ? h("div", null,
+              question ? h("div", { style: { fontWeight: 600, margin: "6px 0 2px" } }, question) : null,
+              context ? h("div", null,
+                h("button", { style: toggleStyle, type: "button", onClick: () => setContextOpen(!contextOpen) }, `${contextOpen ? t("common.foldOpen") : t("common.foldClosed")} ${t("card.contextToggle")}`),
+                contextOpen ? h("div", { style: { whiteSpace: "pre-wrap", ...smallStyle, marginTop: 4 } }, context) : null) : null,
+              running ? h("div", { style: smallStyle }, t("card.runningHint")) : null,
+              attempts.length ? h("div", { style: { marginTop: 8, ...smallStyle } },
+                t("card.attempts"),
+                attempts.map((a, i) => h("span", { key: i, style: a.ok ? okStyle : errorStyle }, i > 0 ? " → " : "", a.ok ? `${t("common.okMark")} ` : `${t("common.failMark")} `, a.label, !a.ok && a.reason ? `（${a.reason.length > 300 ? a.reason.slice(0, 300) + "…" : a.reason}）` : ""))) : null,
+              (meta?.notes ?? []).length ? h("ul", { style: { ...warnStyle, margin: "6px 0 0", paddingLeft: 18 } }, meta!.notes!.map((n, i) => h("li", { key: i }, n))) : null,
+              meta?.usage ? h("div", { style: smallStyle }, t("card.usage", {
+                input: meta.usage.inputTokens + meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens,
+                output: meta.usage.outputTokens,
+                cached: meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens > 0 ? t("card.usageCached", { cached: meta.usage.cacheReadTokens + meta.usage.cacheWriteTokens }) : "",
+                duration: t("card.usageSeconds", { s: Math.max(1, Math.round(meta.usage.durationMs / 1000)) }),
+              })) : null,
+              !running && dualColumns
+                ? h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 } }, dualColumns.map((o, i) =>
+                    h("div", { key: i, style: { flex: "1 1 240px", minWidth: 240, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: R.lg, padding: "6px 8px" } },
+                      h("div", { style: { display: "flex", alignItems: "center", fontWeight: 600, marginBottom: 2 } },
+                        h("span", { style: { minWidth: 0 } }, `${t("card.opinion", { n: i + 1 })} · ${o.label}`),
+                        processLink(o.consultId, { ...linkButtonStyle, marginLeft: 6 })),
+                      o.ok ? h("div", null, renderMarkdown(o.content)) : h("div", { style: errorStyle }, o.content))))
+                : null,
+              !running && text && !dualColumns ? h("div", { style: { marginTop: 2 } }, renderMarkdown(text)) : null,
+              !running && !text && block?.error ? h("div", { style: errorStyle }, block.error.reason ?? block.error.code ?? block.error.name ?? t("card.toolFailed")) : null)
+          : h("div", { style: { ...smallStyle, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: summary }, summary || t("card.noSummary")));
     }
 
     // ---------- settings tab ----------

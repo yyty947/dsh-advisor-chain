@@ -109,14 +109,19 @@ export function settleOutcome(input: { result?: SubagentResult; observation: Chi
   // is appended as detail, never promoted above it.
   const stopLabel = stopReason ? STOP_REASON_KEYS[stopReason] ?? undefined : undefined;
   const requestFailure = describeFailures(observation.failures, lang);
+  // Since DSH 0.3.0 the settled result carries the host's own note for some
+  // endings (the accounting turn failed, the user stopped it, …). It explains
+  // a run that collected no provider failure instead of a bare stop label.
+  const diagnostic = typeof result?.diagnostic === "string" && result.diagnostic.trim() ? result.diagnostic.trim() : undefined;
+  const detail = requestFailure ?? diagnostic;
   const timeoutKey: HostKey | undefined = abortedBy === "silent" ? "timeout.silent" : abortedBy === "hard-cap" ? "timeout.hardCap" : undefined;
   let reason: string;
   if (timeoutKey) {
     const label = t(lang, timeoutKey, { seconds: Math.round(input.silenceMs ? input.silenceMs / 1000 : 0) });
-    reason = requestFailure ? t(lang, "timeout.withFailure", { reason: label, detail: requestFailure }) : label;
+    reason = detail ? t(lang, "timeout.withFailure", { reason: label, detail }) : label;
   } else if (stopReason === "completed") reason = t(lang, "stop.empty");
-  else if (stopLabel && stopReason !== "error") reason = requestFailure ? t(lang, "stop.withFailure", { reason: t(lang, stopLabel), detail: requestFailure }) : t(lang, stopLabel);
-  else reason = requestFailure ?? (stopLabel ? t(lang, stopLabel) : t(lang, "stop.unknown"));
+  else if (stopLabel && stopReason !== "error") reason = detail ? t(lang, "stop.withFailure", { reason: t(lang, stopLabel), detail }) : t(lang, stopLabel);
+  else reason = detail ?? (stopLabel ? t(lang, stopLabel) : t(lang, "stop.unknown"));
   if (reason.includes(t(lang, "failure.contextWindow"))) reason += t(lang, "stop.contextHint");
   return { ok: false, content: text, stopReason, truncated: false, failure: reason, failures: observation.failures };
 }

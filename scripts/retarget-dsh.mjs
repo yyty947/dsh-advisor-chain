@@ -1,4 +1,9 @@
-// One-off migration helper: retarget every DSH declaration at the running host line.
+// Retarget package.json at a host version: every @deepseek-ai/dsh-* peer range,
+// the matching dev versions and engines.dsh, in one go.
+// It does NOT touch two things that must follow by hand:
+//   - scripts/verify-peer-range.mjs — its expectation table describes the range;
+//   - pnpm-workspace.yaml — pnpm rewrites `minimumReleaseAgeExclude` on the next
+//     `pnpm install` (drop the entries of the version you are leaving).
 // Usage: node scripts/retarget-dsh.mjs <version> [range]
 import { readFileSync, writeFileSync } from "node:fs";
 const version = process.argv[2];
@@ -19,3 +24,4 @@ bump(pkg.devDependencies, isDsh, version);
 pkg.engines.dsh = RANGE;
 writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
 console.log("changed", changed, "declarations; engines.dsh =", RANGE);
+console.log("next: pnpm install  |  update the table in scripts/verify-peer-range.mjs  |  prune old entries from pnpm-workspace.yaml after install");

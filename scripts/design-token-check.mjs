@@ -23,7 +23,11 @@ const walk = (d, depth) => {
     scanned++;
     let t = "";
     try { t = fs.readFileSync(p, "utf8"); } catch { continue; }
-    for (const w of wanted) if (!found.has(w) && t.includes(w)) found.add(w);
+    for (const w of wanted) {
+      // Whole-name match: a host that only defines a longer name with the same
+      // prefix (--dsw-alias-bg-warn-light) must not count as defining this one.
+      if (!found.has(w) && new RegExp(`${w}(?![a-z0-9-])`).test(t)) found.add(w);
+    }
   }
 };
 for (const pkg of fs.readdirSync(scope)) walk(path.join(scope, pkg), 0);

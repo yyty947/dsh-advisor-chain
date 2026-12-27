@@ -78,7 +78,8 @@
 
 | # | 结论 | 依据 |
 |---|---|---|
-| 8 | **必须适配**：`agent/request-error` 被移除，改为 `agent/request-finish`（每次尝试后都派发，失败时 `reason.kind` 为 `error` / `aborted`）。依赖升上去后 typecheck 与全部测试仍是绿的——监听器只是静默不再被调用 | 升级指南 `v0.3.0-rc.4/agent-request-finish-event`；`dsh-agent/src/runtime-types.ts` |
+| 8 | **必须适配**：`agent/request-error` 被移除（0.3.0-rc.4 **之后**；rc.4 本身还有旧事件），改为 `agent/request-finish`（每次尝试后都派发，失败时 `reason.kind` 为 `error` / `aborted`）。依赖升上去后 typecheck 与全部测试仍是绿的——监听器只是静默不再被调用 | 升级指南 `v0.3.0-rc.4/agent-request-finish-event`；`dsh-agent/src/runtime-types.ts` |
+| — | 发版前复审（glm-5.4 max 子代理）后的修正：宿主对我们的超时信号、父级取消、用户停止、适配器抛的 `ABORTED` 一律判 `aborted`（`dsh-llm/src/index.ts` 的 `adapterFailureChunk`），所以“中止一定是自己触发的”不成立；`aborted` 的失败现在单独记录，只在不是我们自己中止时才用来说明原因 | `dsh-llm/src/index.ts`、`dsh-llm/src/error.ts` |
 | 1 | **仍受阻，原因更精确**：宿主新增 `ctx.workspaceRegistry.deleteSession`（永久删除，JSONL 后端支持、SQLite 不支持），但**对创建者仍然存在的子代理会话拒绝删除**（`WorkspaceSessionDeleteOriginError`）——主对话还在时不能单独删顾问子会话；删除主对话会级联删除它的 subagent 子会话。所以没有独立可做的“清理”功能 | `dsh-workspace/src/index.ts`、其 README 的删除一节 |
 | 14 | **维持放弃，理由更精确**：0.4.0 起 fork 能继承到当前步之前的事件（不再缺当前轮），但 fork 子代理不能带自己的 preset——会失去精简工具集、执行守卫和成本优势。要用我们的 preset 就只能 spawn | 升级指南 `v0.4.0-alpha.2/subagent-fork-step` |
 | 4、13、20 | 无变化（`dsh-tools` 无进度通道；仍无续写锁；`PresetDefinition` 仍无隐藏标记） | 同上脚本 |

@@ -26,7 +26,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 
 - `ctx.subagents.startActivation` 的运行时**不校验**子代理模型白名单：插件自己在启动前查 `allowedRoutes()`，尊重宿主设置。
 - 只读沙箱靠 `subagent/start` 监听里 `setSandboxMode(session, "read-only")`；回读以**会话日志**最后一条 `sandbox/mode` 为准，`overrideOf()` 读的是异步投影，刚追加后可能还是旧值。
-- `agent/request-finish`（0.3.0-rc.4 起取代 `agent/request-error`；**每次**请求尝试后都派发，失败的尝试 `reason.kind` 为 `error` / `aborted` 并带 `reason.failure`）是 waterfall：监听器必须 `next()`，否则会 veto 宿主的重试插件。只记 `error`——`aborted` 是我们自己的超时或中断。
+- `agent/request-finish`（0.3.0-rc.4 **之后**取代了 `agent/request-error`——rc.4 本身还有旧事件，我们在 0.4.0-rc.1 上首次遇到；**每次**请求尝试后都派发，失败的尝试 `reason.kind` 为 `error` / `aborted` 并带 `reason.failure`）是 waterfall：监听器必须 `next()`，否则会 veto 宿主的重试插件。`error` 与 `aborted` 的失败分开记：宿主对我们的超时信号、父级取消、用户停止、适配器抛的 `ABORTED` 一律判 `aborted`，所以只有知道“是不是我们自己中止的”结果层才能决定要不要用它解释原因。
 - 子代理失败的**供应商**原因只在子会话的 `agent/request-finish` 事件（`error` 尝试）里；`activation.result` 自 0.3.0 起对部分结局（记账轮失败、用户停止）带 `diagnostic`，两者都要看；它 reject 只发生在基础设施故障。
 - `subagent/start` 的 payload 没有 label；识别自己的子会话靠子会话 `subagent/descriptor` 事件里的 `second-opinion:` 前缀。
 - `KNOWN_SESSION_EVENT_TYPES` 只允许**读**垫片（旧会话用），永不往会话日志写自定义事件；宿主明确否决了事件名注册。

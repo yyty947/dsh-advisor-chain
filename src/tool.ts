@@ -474,6 +474,13 @@ export function createSecondOpinionTool(deps: AdvisorDeps) {
           const result = await runEntry(entry, prompt.text);
           if (!isRefusal(result) && result.ok) {
             attempts.push({ label, ok: true });
+            // The model could not see that the chain fell through — only the
+            // card and the host log knew — so it could not tell the user that
+            // their first-choice advisor is down.
+            const failedBefore = attempts.filter((a) => !a.ok);
+            if (failedBefore.length > 0) {
+              notes.push(t(prompt.lang, "tool.fellBack", { failed: joinList(prompt.lang, failedBefore.map((a) => `${a.label}（${(a.reason ?? "").slice(0, 80)}）`)), label }));
+            }
             // consult_id IS the winning child's session id: follow-ups address that thread.
             deps.registry.record({ childId: result.childId, parentSessionId: String(parent.id), consultId: result.childId, label: ADVISOR_LABEL_PREFIX + label, provider: entry.provider, model: entry.model });
             return {

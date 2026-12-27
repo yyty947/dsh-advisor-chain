@@ -116,6 +116,35 @@ describe("second_opinion tool", () => {
     expect(hostCalls(d)).toBe(0);
   });
 
+  it("tells the model that the answer came from a later advisor after an earlier one failed", async () => {
+    // Observed live: the first advisor was unreachable and the chain fell
+    // through, but only the card and the host log knew — the model could not
+    // tell the user that their first-choice advisor is down.
+    const host = fakeHost("child-2", "意见：可以。");
+    let calls = 0;
+    host.subagents.startActivation = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        host.emit("subagent/start", { runId: "r", provider: "spawn", parentSessionId: "parent-1", id: "child-1", local: true });
+        host.emitChild("agent/request-finish", { agent: host.agents.get("child-1" as never), turn: 1, step: 1, attemptId: "a", config: {}, reason: { kind: "error", failure: { code: "TRANSPORT", message: "ECONNRESET" } } }, () => Promise.resolve(undefined));
+        return { childId: "child-1", name: "agent-1", result: Promise.resolve({ output: [], stopReason: "error" }), dispose: vi.fn(async () => {}) } as unknown as SubagentActivation;
+      }
+      host.emit("subagent/start", { runId: "r", provider: "spawn", parentSessionId: "parent-1", id: "child-2", local: true });
+      return { childId: "child-2", name: "agent-2", result: Promise.resolve({ output: [{ type: "text", text: "意见：可以。" }], stopReason: "completed" }), dispose: vi.fn(async () => {}) } as unknown as SubagentActivation;
+    });
+    const d = deps(host, { chain: [{ provider: "iflab", model: "glm-5.3" }, { provider: "z-ai", model: "glm-5.4" }] });
+    const tool = createSecondOpinionTool(d);
+    const value = (await tool.execute({ question: "问题？", mode: "standalone" }, exec())) as ToolValue;
+    expect(value.advice).toBe("意见：可以。");
+    expect(value.model).toBe("z-ai/glm-5.4");
+    expect(value.attempts).toEqual([{ label: "iflab/glm-5.3", ok: false, reason: expect.stringContaining("ECONNRESET") }, { label: "z-ai/glm-5.4", ok: true }]);
+    expect(lossless(value)).toBeNull();
+    const note = value.notes.find((n) => n.includes("iflab/glm-5.3"));
+    expect(note).toContain("z-ai/glm-5.4");
+    const rendered = tool.output.render({ question: "问题？" }, value as never) as Array<{ type: string; text: string }>;
+    expect(rendered[0].text).toContain("iflab/glm-5.3");
+  });
+
   it("answers in the plugin language inferred from an English question", async () => {
     const d = deps(fakeHost("child-abc", "Looks fine."));
     const tool = createSecondOpinionTool(d);

@@ -4,8 +4,9 @@
 //   - `includePrerelease: true`, which DSH's app-boot passes when it evaluates
 //     `engines.dsh`.
 // The range must admit 0.4.0-rc.1 (the release this plugin is built against,
-// prereleases take part in matching) and every later 0.3.x, and nothing from
-// 0.4.0 on nor any older release — in both modes.
+// prereleases take part in matching) and every later 0.4.x, and nothing from
+// 0.5.0 on nor any older release — in both modes. The table below states
+// exactly that; keep it in step when the range changes.
 // Usage: node verify-peer-range.mjs <package.json>
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";

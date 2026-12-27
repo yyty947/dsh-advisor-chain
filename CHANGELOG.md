@@ -2,6 +2,18 @@
 
 本文件记录 dsh-advisor-chain（Second Opinion）的用户可见变更，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.0] — 未发布
+
+### 重大变更
+
+- **需要 DSH ≥ 0.4.0-rc.1**（`engines.dsh` 为 `>=0.4.0-rc.1 <0.5.0-0`）。宿主 0.3.x 的用户请留在 **0.7.0**，0.2.x 的请用 0.5.1。0.8.0 没有新功能，只有适配。
+
+### 修复
+
+- 适配 DSH 0.4.0：子会话的模型请求失败改从 `agent/request-finish` 采集。宿主在 0.3.0-rc.4 移除了 `agent/request-error`——不改的话，顾问失败时插件拿不到任何供应商侧的原因，只会显示“顾问运行出错”。现在只记录真正失败的尝试，我们自己的超时与中断不计入。
+- 设置页横幅有了背景色：原来引用了一个宿主没有定义的变量，改为由警告色派生。
+- 维护工具：升宿主依赖一条命令（`scripts/retarget-dsh.mjs`）、列出两个版本之间的全部升级指南（`scripts/guide-delta.mjs`）、主题变量核对（`scripts/design-token-check.mjs`）。
+
 ## [0.7.0] — 2026-12-20
 
 ### 新增

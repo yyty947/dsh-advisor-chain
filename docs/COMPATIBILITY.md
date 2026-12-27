@@ -25,6 +25,8 @@ DSH 几乎每天发版，且多为预发布。每次升级宿主后、以及每�
 | 16 | preset 的行按**包名**挂载：按“bundle 行的包解析”规则，声明在 `dependencies` 的包会加载我们依赖解析出的副本，声明在 `peerDependencies` 的才加载宿主自带的那份。四个工具包因此放在 peer（+dev） | 升级指南 `bundle-row-package-selection` | 行跑的是与宿主版本不匹配的工具包副本 → preset 损坏、回退继承 |
 | 17 | pnpm 11 的设置在 `pnpm-workspace.yaml`：`allowBuilds`（esbuild 的 postinstall）与 `minimumReleaseAgeExclude`（DSH 预发布包太新）；不再读 `package.json` 的 `pnpm` 字段 | `pnpm install` 的退出码与输出 | 安装失败或 esbuild 二进制缺失 → 构建 / 测试跑不起来 |
 | 18 | 「查看过程」地址 `dsh-resource://subagentchat/session/<child>?parent=<父>&mode=continuable`；`ctx.sidebarRight.openResource(address)` | `dsh-client-ui-subagent/src/client/sidebar-chat/index.tsx` | 按钮点了没反应或打开空白 |
+| 19 | 子会话的模型请求失败从 **`agent/request-finish`** 事件采集（0.3.0-rc.4 起取代 `agent/request-error`；每次尝试后都派发，`reason.kind` 为 `error` / `aborted` 时带 `reason.failure`） | `dsh-agent/src/runtime-types.ts` 的 `RequestFinishPayload` | 顾问失败时拿不到任何供应商侧原因（监听器静默不被调用——编译器不会报错） |
+| 20 | 卡片用到的 `--dsw-*` 主题变量在宿主里仍有定义 | `node scripts/design-token-check.mjs`（要 Electron 运行时） | 元素没有背景色 / 边框色 |
 
 ## 2. 冒烟（装上新宿主后，在短会话里做）
 
@@ -40,6 +42,8 @@ DSH 几乎每天发版，且多为预发布。每次升级宿主后、以及每�
 7. 咨询后追问一次：顾问记得上一轮（跟踪器从 `session/event` 读到了子会话的 descriptor 与回答）。
 
 > 2026-12-14 在 **0.3.0-rc.2** 上按本清单核对并通过（第 0、1、2、2a、3、7 条实测；其余条目静态核对）。这次升级断掉的只有第 13、14、15、16、17 条，其中第 14 条是真实越权面：冒烟时顾问的工具列表里出现了 `cua_run_code`。
+>
+> 2026-12-27 在 **0.4.0-rc.1** 上核对（`node scripts/guide-delta.mjs v0.3.0-rc.2` 列出 46 条变更，命中第 19、20 条）。教训重复了一次：依赖升上去以后 typecheck 和全部测试都是绿的，但 `agent/request-error` 已被移除，监听器只是**静默不再被调用**——字符串事件名编译器看不见，只能靠面核对（`scripts/surface-check-asar.mjs`）。
 
 ## 3. 抬高 `engines.dsh` 下限时
 

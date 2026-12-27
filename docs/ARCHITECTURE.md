@@ -21,7 +21,7 @@ src/
     preamble.ts         顾问任务提示：固定前言 + 用户人格 + 问题
     start.ts            校验（白名单 / 模型路由 / 档位）→ startActivation
     identify.ts         subagent/start 监听：识别顾问子会话 → read-only 沙箱 → 观察；注册表
-    observe.ts          子会话观察：request-error 采集、正文进度、turn/end
+    observe.ts          子会话观察：request-finish 失败采集、正文进度、turn/end
     result.ts           结果分类：stopReason / SubagentError.code / 超时规则
     followup.ts         追问：校验线程 → sendMessage → 等 turn/end → 读回答
   tool.ts               second_opinion：参数、输出契约、编排（链 / 双意见 / 追问）
@@ -31,12 +31,12 @@ src/
 
 宿主半是 ESM（`lib/index.mjs`），在 DSH Host 进程里运行；客户端是 IIFE（`lib/client.js`），通过 `window.__ModuleLoader__` 加载，`react` 从浏览器的模块表取得，不打包。
 
-## 3. 对宿主的依赖（0.3.0-rc.2 上核实；逐项的核对方法见 COMPATIBILITY.md）
+## 3. 对宿主的依赖（0.4.0-rc.1 上核实；逐项的核对方法见 COMPATIBILITY.md）
 
 | 依赖 | 契约 | 我们怎么用 |
 |---|---|---|
 | `ctx.subagents.startActivation(spec)` | `provider: 'spawn'`、`delivery: 'caller'`、`agentOptions`（provider / model / reasoningEffort / maxTokens）、`maxDepth`、`prompt: ContentBlock[]` | 启动顾问；`maxDepth = delegationDepthOf(parent) + 1` |
-| `SubagentActivation.result` | 失败不 reject，给 `stopReason`（completed / aborted / error / max-tokens / refusal）；本地结果**没有** diagnostic | 失败原因改从子代理作用域的 `agent/request-error` 采集 |
+| `SubagentActivation.result` | 失败不 reject，给 `stopReason`（completed / aborted / error / max-tokens / refusal）；自 0.3.0 起对部分结局带 `diagnostic` | 失败原因改从子代理作用域的 `agent/request-finish` 事件采集 `error` 尝试（0.3.0-rc.4 起；之前是 `agent/request-error`） |
 | `subagent/start` / `subagent/end` | start 在子代理创建后、首条提示入队前**同步**发出 | 识别顾问子会话、套 read-only、挂观察 |
 | `session/event`（全会话） | 每条追加的事件都经它发出，含子会话建立阶段的 `subagent/descriptor`、`sandbox/mode` | `SessionEventLog`（`src/advisor/eventlog.ts`）在内存里保留每个会话日志的头部 + 滚动尾部；descriptor、沙箱回读、追问回答都从这里读。`snapshotEvents()`（宿主已标 deprecated）只剩跟踪器没见到该会话时的回退 |
 | 子会话 `subagent/descriptor` 事件 | 在 setup 阶段写入，先于 start；含 `label` | 以 `second-opinion:` 前缀识别自己的子会话；`subagent/start` 的 payload 里没有 label |

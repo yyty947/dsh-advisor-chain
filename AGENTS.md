@@ -15,7 +15,7 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 
 ## 每次改动
 
-1. 核对宿主契约再写代码：`node_modules/@deepseek-ai/<pkg>/src/` 与 `lib/types/` 是当前宿主版本（0.3.0-rc.2）的源码和类型；运行中宿主 asar 里的副本只能用支持 asar 的读取工具看。README 散文与真实结构可能不一致（例如 `finish` chunk 多包一层 `reason`），以源码为准。我们很多宿主面是经本地接口 / `unknown` 访问的，**编译器抓不到宿主删掉的方法**——升级宿主时跑一遍 COMPATIBILITY.md 的静态核对与冒烟。
+1. 核对宿主契约再写代码：`node_modules/@deepseek-ai/<pkg>/src/` 与 `lib/types/` 是当前宿主版本（0.4.0-rc.1）的源码和类型；运行中宿主 asar 里的副本只能用支持 asar 的读取工具看。README 散文与真实结构可能不一致（例如 `finish` chunk 多包一层 `reason`），以源码为准。我们很多宿主面是经本地接口 / `unknown` 访问的，**编译器抓不到宿主删掉的方法**——升级宿主时跑一遍 COMPATIBILITY.md 的静态核对与冒烟。
 2. 用 DSH 运行时的 node/pnpm（见 CONTRIBUTING），跑 `vitest run` + `tsc --noEmit`，全绿再提交；一个逻辑改动一个提交，conventional 前缀，英文。构建/安装链：typecheck 或测试红就**不构建、不安装**——安装命令必须等构建成功后再单独发出，不能和构建放在同一批工具调用里（会把上一轮的旧包/坏包装进 profile）。
 
 3. 用户可见文案：客户端走 `src/client/i18n.ts` 的字典（`t("key")`，zh/en 各一份、键集一致），宿主侧走 `src/i18n.ts`。界面语言跟随 DSH 的 locale，宿主侧文案按用户消息自动判断语言——插件不提供语言设置。工具的参数说明固定英文。
@@ -26,12 +26,12 @@ DSH 插件 `dsh-advisor-chain`（Second Opinion）：主模型调用 `second_opi
 
 - `ctx.subagents.startActivation` 的运行时**不校验**子代理模型白名单：插件自己在启动前查 `allowedRoutes()`，尊重宿主设置。
 - 只读沙箱靠 `subagent/start` 监听里 `setSandboxMode(session, "read-only")`；回读以**会话日志**最后一条 `sandbox/mode` 为准，`overrideOf()` 读的是异步投影，刚追加后可能还是旧值。
-- `agent/request-error` 是 waterfall：监听器必须 `next()`，否则会 veto 宿主的重试插件。
-- 子代理失败的**供应商**原因只在子会话的 `agent/request-error` 里；`activation.result` 自 0.3.0 起对部分结局（记账轮失败、用户停止）带 `diagnostic`，两者都要看；它 reject 只发生在基础设施故障。
+- `agent/request-finish`（0.3.0-rc.4 起取代 `agent/request-error`；**每次**请求尝试后都派发，失败的尝试 `reason.kind` 为 `error` / `aborted` 并带 `reason.failure`）是 waterfall：监听器必须 `next()`，否则会 veto 宿主的重试插件。只记 `error`——`aborted` 是我们自己的超时或中断。
+- 子代理失败的**供应商**原因只在子会话的 `agent/request-finish` 事件（`error` 尝试）里；`activation.result` 自 0.3.0 起对部分结局（记账轮失败、用户停止）带 `diagnostic`，两者都要看；它 reject 只发生在基础设施故障。
 - `subagent/start` 的 payload 没有 label；识别自己的子会话靠子会话 `subagent/descriptor` 事件里的 `second-opinion:` 前缀。
 - `KNOWN_SESSION_EVENT_TYPES` 只允许**读**垫片（旧会话用），永不往会话日志写自定义事件；宿主明确否决了事件名注册。
 - `snapshotEvents()` 已被宿主标 deprecated，目前可用；升级宿主时核对。
-- fork 不含当前轮且在本机 JSONL 后端复制父日志——不用 fork，用 spawn + 抄本。
+- fork 子代理**不能带自己的 preset**（要用我们的精简 preset 与执行守卫就只能 spawn），且在本机 JSONL 后端复制父日志——不用 fork，用 spawn + 抄本。0.4.0 起 fork 能继承到当前步之前的事件，但这不改变结论。
 - 客户端 `apply` 里任何"便利性"注册（会话事件定义、图标 slot）都要包 try/catch：宿主注册表的校验错误（例如会话事件定义 `target` 与 `buildViewNode` 必须成对）若逃出 `apply`，整个插件都加载失败。
 - 顾问线程的兼容性由水位线显式管理（`src/advisor/compat.ts` 的 `MIN_THREAD_VERSION`，发版清单第 2 项）：改了追问消息格式 / 线程事实推导 / label 方案就必须抬高它并写 CHANGELOG 显著说明；没改就别动。它等于引入盖章的版本 0.5.1，无盖章的旧线程按 0.5.1 看待。
 - **代理自己作用域里注册的工具不受任何祖先层 `tools.restrict()` 约束**（0.3.0 起 Computer use 给每个代理加 `cua_run_code`）。可见性掩码只管成本；只读的硬保证是 preset 层的 `ctx.tools.guard()`（只能拒绝、按执行代理的作用域链评估）。动精简工具集时两处一起改：`LEAN_TOOL_NAMES` 与 `advisorToolGuard`。

@@ -54,7 +54,7 @@ node <DSH profile>/node_modules/dsh-advisor-chain/scripts/repair-legacy-sessions
 
 ## 安装
 
-要求 DSH ≥ 0.3.0-rc.2（在 0.3.0-rc.2 上验证）。宿主还在 0.2.x 的请使用 0.5.1。
+要求 DSH ≥ 0.4.0-rc.1（在 0.4.0-rc.1 上验证）。宿主还在 0.3.x 的请使用 0.7.0，0.2.x 的请使用 0.5.1。
 
 **插件市场（推荐）**：DSH 设置 → 插件市场，搜索 **dsh-advisor-chain**，一键安装。
 
@@ -98,7 +98,7 @@ The advisor is a DSH native **read-only subagent**: it can read files and run re
 
 **Upgrading from 0.3.9 or earlier?** Read the upgrade notes above ([升级须知](#升级须知)): old sessions that contain `advisor/*` events stay openable while this plugin remains enabled; the bundled default chain is now empty; and advisors need a one-time authorization in the settings page.
 
-Requires DSH ≥ 0.3.0-rc.2 (verified on 0.3.0-rc.2). On a 0.2.x host, use 0.5.1.
+Requires DSH ≥ 0.4.0-rc.1 (verified on 0.4.0-rc.1). On a 0.3.x host use 0.7.0; on 0.2.x use 0.5.1.
 
 ```bash
 dsh plugin --profile desktop add dsh-advisor-chain

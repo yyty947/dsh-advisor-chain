@@ -6,7 +6,8 @@ import type { SubagentRunEndInfo } from "@deepseek-ai/dsh-subagent";
  * Live observation of one advisor child over one activation epoch.
  *
  * Local subagent results carry no failure diagnostic, so the real reasons are
- * collected from the child's own `agent/request-error` events. The timeout
+ * collected from the child's own `agent/request-finish` events (the `error`
+ * attempts). The timeout
  * rule needs to know whether the child is still DOING anything — any stream
  * frame (reasoning, text, tool-call deltas, usage, block boundaries) or a
  * tool result counts as activity, and a tool call in flight counts too —
@@ -103,16 +104,21 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
     disposers.push(() => void off());
   };
 
-  // `agent/request-error` is a WATERFALL: a listener that does not call
-  // `next()` vetoes the rest of the chain (the retry plugin relies on it).
-  // Delegate first, then record the failure only when the settled action is
-  // terminal — a failure that some listener recovered from is not a reason.
-  listen("agent/request-error", (payload: unknown, next: () => Promise<unknown>) => {
-    const p = payload as { agent?: Agent; failure?: LlmFailure };
+  // `agent/request-finish` (DSH ≥ 0.3.0-rc.4; it replaced `agent/request-error`,
+  // which ran for failed attempts only) is a WATERFALL dispatched after EVERY
+  // model-request attempt: a listener that does not call `next()` vetoes the
+  // rest of the chain (the retry plugin relies on it). Delegate first, then
+  // record the failure only when the settled action is terminal — a failure
+  // that some listener recovered from is not a reason. Only `error` attempts
+  // count as provider failures: `aborted` is our own timeout or interrupt and
+  // already has its own account, and a finished attempt carries no failure.
+  listen("agent/request-finish", (payload: unknown, next: () => Promise<unknown>) => {
+    const p = payload as { agent?: Agent; reason?: { kind?: string; failure?: LlmFailure } };
     const mine = !p.agent || p.agent === child;
+    const failure = p.reason?.kind === "error" ? p.reason.failure : undefined;
     return Promise.resolve(next()).then(
       (action) => {
-        if (mine && p.failure && action === undefined) obs.failures.push(p.failure);
+        if (mine && failure && action === undefined) obs.failures.push(failure);
         return action;
       },
       (error) => {

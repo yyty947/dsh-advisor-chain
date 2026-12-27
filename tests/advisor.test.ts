@@ -316,16 +316,16 @@ describe("attachObservation", () => {
     expect(obs.toolsPending).toBe(0); // a new step implies the previous call completed even if its result was never seen
     ctx.emit("agent/assistant-stream", { agent: fakeAgent("other"), frame: { type: "chunk", chunk: { type: "block-end", block: { type: "tool-call" } } } });
     expect(obs.toolsPending).toBe(0); // another agent's frames are ignored
-    ctx.emit("agent/request-error", { agent: child, failure: { code: "SERVER", message: "down" } });
+    ctx.emit("agent/request-finish", { agent: child, reason: { kind: "error", failure: { code: "SERVER", message: "down" } } }, () => Promise.resolve(undefined));
     await Promise.resolve();
     expect(obs.failures).toHaveLength(1);
-    ctx.emit("agent/request-error", { agent: fakeAgent("other"), failure: { code: "SERVER", message: "not mine" } });
+    ctx.emit("agent/request-finish", { agent: fakeAgent("other"), reason: { kind: "error", failure: { code: "SERVER", message: "not mine" } } }, () => Promise.resolve(undefined));
     await Promise.resolve();
     expect(obs.failures).toHaveLength(1);
     obs.dispose();
   });
 
-  it("delegates the request-error waterfall and records only terminal failures", async () => {
+  it("delegates the request-finish waterfall and records only terminal failures", async () => {
     const listeners: Record<string, Listener> = {};
     const child = {
       id: "c",
@@ -333,18 +333,26 @@ describe("attachObservation", () => {
       ctx: { on: (name: string, l: Listener) => { listeners[name] = l; return () => true; } },
     } as unknown as Agent;
     const obs = attachObservation(child);
-    const listener = listeners["agent/request-error"];
+    // DSH 0.3.0-rc.4 replaced `agent/request-error` (failed attempts only) with
+    // `agent/request-finish` (every attempt); a listener of the old name is never called.
+    const listener = listeners["agent/request-finish"];
+    expect(listeners["agent/request-error"]).toBeUndefined();
+    const finish = (agent: Agent, reason: unknown) => ({ agent, turn: 1, step: 1, attemptId: "a", config: {}, reason });
     // A downstream listener recovers (retry): our listener must pass the
     // action through untouched and must NOT record the failure.
-    const recovered = await listener({ agent: child, failure: { code: "RATE_LIMIT", message: "slow" } }, () => Promise.resolve({ kind: "retry" }));
+    const recovered = await listener(finish(child, { kind: "error", failure: { code: "RATE_LIMIT", message: "slow" } }), () => Promise.resolve({ kind: "retry" }));
     expect(recovered).toEqual({ kind: "retry" });
     expect(obs.failures).toHaveLength(0);
     // Terminal failure: recorded, and the (undefined) action is passed through.
-    const terminal = await listener({ agent: child, failure: { code: "AUTH", message: "bad key" } }, () => Promise.resolve(undefined));
+    const terminal = await listener(finish(child, { kind: "error", failure: { code: "AUTH", message: "bad key" } }), () => Promise.resolve(undefined));
     expect(terminal).toBeUndefined();
     expect(obs.failures).toEqual([{ code: "AUTH", message: "bad key" }]);
+    // A successful attempt and an aborted one (our own timeout / interrupt) are not provider failures.
+    await listener(finish(child, { kind: "completed" }), () => Promise.resolve(undefined));
+    await listener(finish(child, { kind: "aborted", failure: { code: "ABORTED", message: "stopped" } }), () => Promise.resolve(undefined));
+    expect(obs.failures).toHaveLength(1);
     // Somebody else's agent: delegated, not recorded.
-    await listener({ agent: fakeAgent("other"), failure: { code: "AUTH", message: "x" } }, () => Promise.resolve(undefined));
+    await listener(finish(fakeAgent("other"), { kind: "error", failure: { code: "AUTH", message: "x" } }), () => Promise.resolve(undefined));
     expect(obs.failures).toHaveLength(1);
     obs.dispose();
   });

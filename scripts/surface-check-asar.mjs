@@ -9,7 +9,9 @@ const textOf = (pkg) => {
   if (cache.has(pkg)) return cache.get(pkg);
   let text = "";
   const base = path.join(scope, pkg);
-  for (const sub of ["src", "lib/types"]) {
+  // Sources and type declarations for API names; the bundled client for Remote
+  // namespaces, which are generated (a method name never appears as `name(` there).
+  for (const sub of ["src", "lib/types", "lib"]) {
     const root = path.join(base, sub);
     const walk = (d, depth) => {
       if (depth > 7) return;
@@ -50,7 +52,7 @@ const rows = [
   ["dsh-subagent", "event subagent/end", "'subagent/end'"],
   ["dsh-subagent", "startActivation", "startActivation"],
   ["dsh-subagent", "sendMessage", "sendMessage"],
-  ["dsh-agent", "event agent/request-error", "'agent/request-error'"],
+  ["dsh-agent", "event agent/request-finish (0.3.0-rc.4; replaced agent/request-error)", "'agent/request-finish'"],
   ["dsh-agent", "event agent/assistant-stream", "'agent/assistant-stream'"],
   ["dsh-agent", "agents.get(id)", "get(id"],
   ["dsh-settings", "configure", "configure("],
@@ -64,7 +66,7 @@ const rows = [
   ["dsh-client-ui-subagent", "查看过程 address scheme", "subagentchat/session/"],
   ["dsh-client-ui-subagent", "mode=continuable accepted", "'continuable'"],
   ["dsh-client-ui-sidebar-right", "openResource(address)", "openResource("],
-  ["dsh-api-remotes", "remote.llm.discoverModels", "discoverModels"],
+  ["dsh-llm", "llm Remote namespace (selected by the client assembly)", "discoverModels"],
   ["dsh-agent-preset-registry", "presetForSession", "presetForSession"],
   ["dsh-session-query", "readSession", "readSession("],
   ["dsh-system-prompt", "section({ name, order, text })", "order"],

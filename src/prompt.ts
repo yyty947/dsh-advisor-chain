@@ -70,6 +70,8 @@ export function describeConfigChange(previous: AdvisorConfig, next: AdvisorConfi
   if (previous.followup.maxTurns !== next.followup.maxTurns) parts.push(t(lang, "change.maxTurns", { from: previous.followup.maxTurns === 0 ? t(lang, "change.never") : previous.followup.maxTurns, to: next.followup.maxTurns === 0 ? t(lang, "change.never") : next.followup.maxTurns }));
   const before = previous.chain.map((e) => `${e.provider}/${e.model}`).join(" → ");
   const after = next.chain.map((e) => `${e.provider}/${e.model}`).join(" → ");
-  if (before !== after) parts.push(t(lang, "change.chain", { from: before || "—", to: after || "—" }));
+  // Each chain is set apart: the arrow between two entries must not read as
+  // one long chain ("a → b→c" was mistaken for a three-entry chain).
+  if (before !== after) parts.push(t(lang, "change.chain", { from: before || t(lang, "change.emptyChain"), to: after || t(lang, "change.emptyChain") }));
   return parts.length ? joinList(lang, parts) : undefined;
 }

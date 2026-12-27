@@ -99,7 +99,9 @@ describe("setting changes the model must see", () => {
     expect(note).toContain("默认咨询模式 继承→盲审");
     expect(note).toContain("追问上限 8→4");
     expect(note).toContain("顾问归档轮数 10→不归档");
-    expect(note).toContain("顾问链 a/1→a/1 → b/2");
+    // The two chains are set apart: the arrow between entries must not read as one long chain.
+    expect(note).toContain("顾问链由「a/1」变为「a/1 → b/2」");
+    expect(note).not.toContain("a/1→a/1");
     // Budgets and timeouts are invisible to the model and never announced.
     expect(note).not.toContain("抄本");
     expect(modelRelevantSignature(before)).not.toBe(modelRelevantSignature(after));

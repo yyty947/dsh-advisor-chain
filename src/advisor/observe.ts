@@ -16,8 +16,15 @@ import type { SubagentRunEndInfo } from "@deepseek-ai/dsh-subagent";
  */
 export interface ChildObservation {
   readonly childId: string;
-  /** Normalized provider failures raised by the child's model requests. */
+  /** Normalized provider failures raised by the child's model requests (`error` attempts). */
   readonly failures: LlmFailure[];
+  /**
+   * Failures of `aborted` attempts, kept apart: the host files `aborted` for
+   * our own timeout signal, a parent cancel, a user stop and an adapter-thrown
+   * `ABORTED` alike, so only the outcome — which knows whether WE aborted —
+   * can tell which of them explains the run.
+   */
+  readonly abortedFailures: LlmFailure[];
   /** Answer text has been emitted in the child's current step (reset by a tool call). */
   answerTextStarted: boolean;
   /** Timestamp of the last answer text delta; 0 until the first one. */
@@ -78,6 +85,7 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
   const obs: ChildObservation = {
     childId: String(child.id),
     failures: [],
+    abortedFailures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
     lastActivityAt: 0,
@@ -104,21 +112,24 @@ export function attachObservation(child: Agent, now: () => number = Date.now): C
     disposers.push(() => void off());
   };
 
-  // `agent/request-finish` (DSH ≥ 0.3.0-rc.4; it replaced `agent/request-error`,
+  // `agent/request-finish` (after 0.3.0-rc.4; it replaced `agent/request-error`,
   // which ran for failed attempts only) is a WATERFALL dispatched after EVERY
   // model-request attempt: a listener that does not call `next()` vetoes the
   // rest of the chain (the retry plugin relies on it). Delegate first, then
   // record the failure only when the settled action is terminal — a failure
-  // that some listener recovered from is not a reason. Only `error` attempts
-  // count as provider failures: `aborted` is our own timeout or interrupt and
-  // already has its own account, and a finished attempt carries no failure.
+  // that some listener recovered from is not a reason. A finished attempt
+  // carries no failure; `error` and `aborted` ones do, and go to separate lists.
   listen("agent/request-finish", (payload: unknown, next: () => Promise<unknown>) => {
     const p = payload as { agent?: Agent; reason?: { kind?: string; failure?: LlmFailure } };
     const mine = !p.agent || p.agent === child;
-    const failure = p.reason?.kind === "error" ? p.reason.failure : undefined;
+    const kind = p.reason?.kind;
+    const failure = kind === "error" || kind === "aborted" ? p.reason?.failure : undefined;
     return Promise.resolve(next()).then(
       (action) => {
-        if (mine && failure && action === undefined) obs.failures.push(failure);
+        if (mine && failure && action === undefined) {
+          if (kind === "error") obs.failures.push(failure);
+          else obs.abortedFailures.push(failure);
+        }
         return action;
       },
       (error) => {

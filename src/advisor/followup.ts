@@ -269,6 +269,7 @@ async function finishFollowUpRound(
   const obs: ChildObservation = observation ?? {
     childId,
     failures: [],
+    abortedFailures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
     lastActivityAt: 0,

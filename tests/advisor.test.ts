@@ -73,6 +73,7 @@ function observationOf(overrides: Partial<ChildObservation> = {}): ChildObservat
   return {
     childId: "c1",
     failures: [],
+    abortedFailures: [],
     answerTextStarted: false,
     lastAnswerTextAt: 0,
     lastActivityAt: 0,
@@ -131,6 +132,16 @@ describe("settleOutcome", () => {
     // A collected provider failure still explains the run better than the host's ending note.
     const withFailure = settleOutcome({ result: { output: [], stopReason: "error", diagnostic: "the accounting turn failed" }, observation: observationOf({ failures: [{ code: "AUTH", message: "bad key" }] }) });
     expect(withFailure.failure).toBe("鉴权失败：bad key");
+  });
+  it("explains an abort somebody else caused with the aborted attempt's failure, but never appends it to our own timeout", () => {
+    // The host files `aborted` for our signal, a parent cancel, a user stop and an adapter-thrown ABORTED alike.
+    const aborted = observationOf({ abortedFailures: [{ code: "ABORTED", message: "cancelled from the panel" }] });
+    const theirs = settleOutcome({ result: { output: [], stopReason: "aborted" }, observation: aborted });
+    expect(theirs.ok).toBe(false);
+    expect(theirs.failure).toContain("cancelled from the panel");
+    const ours = settleOutcome({ result: { output: [], stopReason: "aborted" }, observation: aborted, abortedBy: "silent", silenceMs: 300000 });
+    expect(ours.failure).toContain("没有任何输出");
+    expect(ours.failure).not.toContain("cancelled");
   });
 });
 
@@ -347,10 +358,13 @@ describe("attachObservation", () => {
     const terminal = await listener(finish(child, { kind: "error", failure: { code: "AUTH", message: "bad key" } }), () => Promise.resolve(undefined));
     expect(terminal).toBeUndefined();
     expect(obs.failures).toEqual([{ code: "AUTH", message: "bad key" }]);
-    // A successful attempt and an aborted one (our own timeout / interrupt) are not provider failures.
+    // A successful attempt is not a provider failure; an aborted one (our own
+    // timeout, a parent cancel, a user stop, or an adapter-thrown ABORTED) is
+    // kept apart from the error failures so each gets its own account.
     await listener(finish(child, { kind: "completed" }), () => Promise.resolve(undefined));
     await listener(finish(child, { kind: "aborted", failure: { code: "ABORTED", message: "stopped" } }), () => Promise.resolve(undefined));
     expect(obs.failures).toHaveLength(1);
+    expect(obs.abortedFailures).toEqual([{ code: "ABORTED", message: "stopped" }]);
     // Somebody else's agent: delegated, not recorded.
     await listener(finish(fakeAgent("other"), { kind: "error", failure: { code: "AUTH", message: "x" } }), () => Promise.resolve(undefined));
     expect(obs.failures).toHaveLength(1);

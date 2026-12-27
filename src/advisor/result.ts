@@ -49,6 +49,7 @@ const FAILURE_CATEGORIES: Array<[RegExp, HostKey]> = [
   [/EMPTY_RESPONSE/i, "failure.empty"],
   [/MODEL_UNSUPPORTED|INVALID_MODEL|MODEL_DOES_NOT/i, "failure.modelUnavailable"],
   [/INVALID_REQUEST|INVALID_RESPONSE|MALFORMED_RESPONSE|INVALID_TOOL_ARGUMENTS/i, "failure.invalidRequest"],
+  [/ABORTED/i, "failure.aborted"],
 ];
 
 export function describeFailureCode(code: string, lang: Lang = "zh"): string {
@@ -108,7 +109,10 @@ export function settleOutcome(input: { result?: SubagentResult; observation: Chi
   // recorded request failure (e.g. a 429 that was then retried successfully)
   // is appended as detail, never promoted above it.
   const stopLabel = stopReason ? STOP_REASON_KEYS[stopReason] ?? undefined : undefined;
-  const requestFailure = describeFailures(observation.failures, lang);
+  // An aborted attempt's failure explains a run somebody ELSE stopped (parent
+  // cancel, user stop, adapter-thrown ABORTED); when WE aborted on timeout it
+  // only restates the abort and would trail the timeout's own account.
+  const requestFailure = describeFailures(observation.failures, lang) ?? (abortedBy ? undefined : describeFailures(observation.abortedFailures ?? [], lang));
   // Since DSH 0.3.0 the settled result carries the host's own note for some
   // endings (the accounting turn failed, the user stopped it, …). It explains
   // a run that collected no provider failure instead of a bare stop label.

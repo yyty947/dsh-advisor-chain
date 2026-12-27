@@ -3,7 +3,7 @@
 //   - plain npm semver (pnpm, CI, market-index validators);
 //   - `includePrerelease: true`, which DSH's app-boot passes when it evaluates
 //     `engines.dsh`.
-// The range must admit 0.3.0-rc.2 (the release this plugin is built against,
+// The range must admit 0.4.0-rc.1 (the release this plugin is built against,
 // prereleases take part in matching) and every later 0.3.x, and nothing from
 // 0.4.0 on nor any older release — in both modes.
 // Usage: node verify-peer-range.mjs <package.json>
@@ -32,16 +32,15 @@ console.log("range:", range);
 console.log("uniform across", peers.length, "dsh peers:", ranges.size === 1, "| engines.dsh matches:", engines === range);
 
 const want = {
-  "0.2.3-alpha.2": false,
-  "0.2.3": false,
-  "0.3.0-alpha.1": false,
-  "0.3.0-rc.1": false,
-  "0.3.0-rc.2": true,
-  "0.3.0": true,
-  "0.3.1": true,
-  "0.3.9": true,
-  "0.4.0-rc.1": false,
-  "0.4.0": false,
+  "0.3.0-rc.2": false,
+  "0.3.0": false,
+  "0.4.0-alpha.3": false,
+  "0.4.0-rc.1": true,
+  "0.4.0": true,
+  "0.4.1": true,
+  "0.4.9": true,
+  "0.5.0-rc.1": false,
+  "0.5.0": false,
   "1.0.0": false,
 };
 

@@ -1,4 +1,4 @@
-// Retrospective for the host-blocked ledger: what DSH 0.3.0-rc.2 offers for each item
+// Retrospective for the host-blocked ledger: what the installed DSH packages offer for each item
 // the plugin compromised on. Reads only the packages the plugin depends on (node_modules).
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
